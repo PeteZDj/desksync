@@ -1,22 +1,22 @@
-# Desksync desktop 0.4.0 preview — Linux and macOS
+# Desksync desktop 0.4.1 preview — Linux and macOS
 
 This release is a standalone desktop application with its own window and icon, Home, activity, devices, notifications, settings, native folder/connection-file dialogs, desktop menus and tray/menu-bar controls. It embeds the dashboard inside Electron; a separate Chrome tab is not required. The .NET and Syncthing components are bundled.
 
 ## Downloads
 
-- [Linux x64 installer (.deb)](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-linux-amd64.deb)
-- [Linux ARM64 installer (.deb)](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-linux-arm64.deb)
-- [Mac Apple silicon (.dmg)](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-mac-arm64.dmg)
-- [Mac Intel (.dmg)](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-mac-x64.dmg)
+- [Linux x64 installer (.deb)](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-amd64.deb)
+- [Linux ARM64 installer (.deb)](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-arm64.deb)
+- [Mac Apple silicon (.dmg)](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-arm64.dmg)
+- [Mac Intel (.dmg)](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-x64.dmg)
 
-Each download has a `.sha256` file at the same address with `.sha256` appended. Verify the downloaded package against it. These desktop previews update manually; the Windows release and its signed updater remain separate.
+Each download has a `.sha256` file at the same address with `.sha256` appended. Verify the downloaded package against it. Desktop 0.4.1 checks for new releases, downloads the matching installer and verifies its signed metadata and checksum. Choose Open installer in Settings to finish the upgrade.
 
 ## Linux installation
 
 On Ubuntu/Debian, install the package matching `uname -m` (`x86_64` → amd64; `aarch64` → arm64):
 
 ```bash
-sudo apt install ./Desksync-0.4.0-linux-amd64.deb
+sudo apt install ./Desksync-0.4.1-linux-amd64.deb
 ```
 
 Then select **Desksync** in the desktop application menu. Pin that application to your dock if desired. Run the app as your normal desktop user. Do not run Electron as root or disable its sandbox. Tray visibility depends on your Linux desktop supporting StatusNotifier/AppIndicator icons.

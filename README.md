@@ -2,11 +2,13 @@
 
 Your files. Your server. A desktop and server app by Afrosoftware, with encrypted synchronization powered by Syncthing. Windows desktop/server releases and Linux/macOS desktop previews are available.
 
-[Download Windows setup 0.3.1](https://afrosoftware.com/downloads/desksync/Desksync-Setup-0.3.1-win-x64.exe) · [Checksum](https://afrosoftware.com/downloads/desksync/Desksync-Setup-0.3.1-win-x64.exe.sha256) · [Software page](https://afrosoftware.com/software/desksync)
+[Download Windows setup 0.3.2](https://github.com/PeteZDj/desksync/releases/download/v0.3.2/Desksync-Setup-0.3.2-win-x64.exe) · [Checksum](https://github.com/PeteZDj/desksync/releases/download/v0.3.2/Desksync-Setup-0.3.2-win-x64.exe.sha256) · [Software page](https://afrosoftware.com/software/desksync)
 
-[Linux x64 desktop installer](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-linux-amd64.deb) · [Linux ARM64](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-linux-arm64.deb) · [Mac Apple silicon](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-mac-arm64.dmg) · [Mac Intel](https://afrosoftware.com/downloads/desksync/Desksync-0.4.0-mac-x64.dmg)
+[Linux x64 desktop installer](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-amd64.deb) · [Linux ARM64](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-arm64.deb) · [Mac Apple silicon](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-arm64.dmg) · [Mac Intel](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-x64.dmg)
 
-## Linux and macOS desktop 0.4.0
+[Download DeskSync for Android 0.1.0](https://github.com/PeteZDj/desksync/releases/download/v0.1.0-android/DeskSync-Android-0.1.0.apk). On Android 8 or later, paste a desktop pairing code, then approve the phone on your desktop. Add files or export synced copies while the app is open. New APKs download automatically and Android asks you to confirm installation.
+
+## Linux and macOS desktop 0.4.1
 
 Install a standalone desktop application with its own window and icon, native folder and connection-file dialogs, menus, and tray/menu-bar controls. Home, file activity, devices, sign-in and settings live inside the app. Closing the window keeps sync running; Quit stops it. A separate Chrome tab is no longer required.
 
@@ -16,7 +18,7 @@ The local sync-engine API bypasses environment proxies, addressing the HTML-as-J
 
 ## Screenshots
 
-The standalone Linux 0.4.0 setup window, captured on a native Linux runner:
+The standalone Linux 0.4.1 setup window, captured on a native Linux runner:
 
 ![Desksync Linux desktop setup](docs/images/linux-desktop.png)
 

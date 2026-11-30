@@ -12,7 +12,7 @@ Your files. Your server. A desktop and server app by Afrosoftware, with encrypte
 
 Install a standalone desktop application with its own window and icon, native folder and connection-file dialogs, menus, and tray/menu-bar controls. Home, file activity, devices, sign-in and settings live inside the app. Closing the window keeps sync running; Quit stops it. A separate Chrome tab is no longer required.
 
-[Desktop installation, upgrade and build guide](docs/desktop.md). Linux packages target Ubuntu/Debian x64 and ARM64. Mac packages target Intel and Apple silicon; they are ad-hoc signed previews without Apple Developer ID notarization. Desktop updates are manual. Linux tray visibility depends on the desktop environment.
+[Desktop installation, upgrade and build guide](docs/desktop.md). Linux packages target Ubuntu/Debian x64 and ARM64. Mac packages target Intel and Apple silicon; they are ad-hoc signed previews without Apple Developer ID notarization. The app downloads verified updates automatically. Open the installer in Settings to apply them. Linux tray visibility depends on the desktop environment.
 
 The local sync-engine API bypasses environment proxies, addressing the HTML-as-JSON startup failure in cloud desktops. Engine startup errors appear inside the window with a retry control.
 

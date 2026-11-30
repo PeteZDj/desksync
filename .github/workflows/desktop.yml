@@ -64,13 +64,14 @@ jobs:
       - name: Installer checksums
         shell: bash
         run: |
-          node -e 'const fs=require("fs"),c=require("crypto"),p="artifacts/desktop-release/";for(const n of fs.readdirSync(p).filter(n=>/\.(deb|dmg|zip|tar\.gz)$/.test(n))){fs.writeFileSync(p+n+".sha256",c.createHash("sha256").update(fs.readFileSync(p+n)).digest("hex")+"  "+n+"\n");}'
+          node -e 'const fs=require("fs"),c=require("crypto"),p="artifacts/desktop-release/";for(const n of fs.readdirSync(p).filter(n=>/\.(deb|dmg|pkg|zip|tar\.gz)$/.test(n))){fs.writeFileSync(p+n+".sha256",c.createHash("sha256").update(fs.readFileSync(p+n)).digest("hex")+"  "+n+"\n");}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             artifacts/desktop-release/*.deb
+            artifacts/desktop-release/*.pkg
             artifacts/desktop-release/*.dmg
             artifacts/desktop-release/*.zip
             artifacts/desktop-release/*.tar.gz

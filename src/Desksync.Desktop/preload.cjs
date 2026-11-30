@@ -1,6 +1,9 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('desksyncDesktop',{
+ updateStatus:()=>ipcRenderer.invoke('update-status'),
+ checkUpdates:()=>ipcRenderer.invoke('check-updates'),
+ installUpdate:()=>ipcRenderer.invoke('install-update'),
  pickFolder:()=>ipcRenderer.invoke('pick-folder'),
  loadConnection:()=>ipcRenderer.invoke('load-connection'),
  saveConnection:code=>ipcRenderer.invoke('save-connection',code),

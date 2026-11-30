@@ -9,10 +9,14 @@
   return response.json();
  };
  let polling=false;
- async function poll(){if(polling)return;polling=true;try{emit(await request('/api/state'));}catch(e){emit({type:'failure',error:e.message});}finally{polling=false;}}
+ async function poll(){if(polling)return;polling=true;try{const s=await request('/api/state');if(window.desksyncDesktop&&s.type==='state')s.updates=await window.desksyncDesktop.updateStatus();emit(s);}catch(e){emit({type:'failure',error:e.message});}finally{polling=false;}}
  window.chrome={webview:{addEventListener:(_,fn)=>listeners.push(fn),postMessage:async message=>{
   if(message.action==='ready'){poll();return;}
   if(message.action==='ui-ready')return;
+  if(window.desksyncDesktop&&['check-updates','install-update'].includes(message.action)){
+   try {await (message.action==='check-updates'?window.desksyncDesktop.checkUpdates():window.desksyncDesktop.installUpdate());await poll();}
+   catch(e){emit({type:'failure',error:e.message});}return;
+  }
   if(['disconnect','remove-device'].includes(message.action)&&!confirm(message.action==='disconnect'?'Disconnect and pause sync? Local files remain.':'Remove this device? Files already downloaded remain on that device.'))return;
   if(message.action==='configure'&&!confirm('Use this folder for two-way sync? Changes and deletions synchronize between approved devices. Changing an existing location copies files and keeps the originals.'))return;
   if(message.action==='load-connection'){

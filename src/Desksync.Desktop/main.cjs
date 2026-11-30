@@ -2,6 +2,7 @@
 const {app,BrowserWindow,Menu,Tray,nativeImage,dialog,ipcMain,shell,session}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
 const {allowedExternal,localPage,validConnection}=require('./policy.cjs');
+const updates=require('./updates.cjs');
 app.setName('Desksync');
 // Software compositing also works on remote/cloud Linux desktops without a GPU.
 if(process.platform==='linux')app.disableHardwareAcceleration();
@@ -53,6 +54,7 @@ async function startBackend(){
   if(!ready)throw Error('The private desktop engine did not become ready. '+logTail);
   await win.loadURL(origin+'/');
   clearInterval(pollTimer);pollTimer=setInterval(refreshTray,5000);await refreshTray();
+  if(app.isPackaged&&!smoke){void updates.check();}
   if(smoke){await new Promise(r=>setTimeout(r,1500));const result={version:app.getVersion(),platform:process.platform,arch:process.arch,windowTitle:win.getTitle(),stateType:lastState?.type,setupCompleted:lastState?.sync?.setupCompleted,renderer:await win.webContents.executeJavaScript('({title:document.title,text:document.body.innerText,bridge:!!window.desksyncDesktop,bodyWidth:document.body.scrollWidth,viewport:innerWidth})')};
    if(smokeOutput){fs.mkdirSync(path.dirname(smokeOutput),{recursive:true});fs.writeFileSync(smokeOutput,JSON.stringify(result,null,2));fs.writeFileSync(smokeOutput+'.png',(await win.webContents.capturePage()).toPNG());}
    if(result.stateType!=='state'||!result.renderer.text.includes('Where are you setting up Desksync?')||result.renderer.bodyWidth>result.renderer.viewport+2)throw Error('Desktop renderer smoke check failed: '+JSON.stringify(result));
@@ -61,16 +63,19 @@ async function startBackend(){
  }catch(e){status(e.message,true);if(smoke){console.error(e);await quit(1);}}finally{starting=false;}
 }
 async function command(action,extra={}){try{const state=await request('/api/command',{action,...extra});if(state.type==='failure')throw Error(state.error);await refreshTray();}catch(e){dialog.showErrorBox('Desksync needs attention',e.message);}}
-async function refreshTray(){try{lastState=await request('/api/state');if(!tray)return;const s=lastState.sync;tray.setToolTip('Desksync · '+(!s?'Needs attention':s.paused?'Paused':s.errors?'Needs attention':s.presentation==='syncing'?'Syncing files':s.presentation==='offline'?'Waiting for other device':'Up to date'));tray.setContextMenu(Menu.buildFromTemplate([{label:'Open Desksync',click:()=>show()},{label:'Open sync folder',click:()=>command('open-folder')},{label:s?.paused?'Resume sync':'Pause sync',enabled:!!s,click:()=>command('pause',{paused:!s.paused})},{label:'Scan now',enabled:!!s,click:()=>command('rescan')},{type:'separator'},{label:'Devices',click:()=>show('devices')},{label:'Settings',click:()=>show('settings')},{type:'separator'},{label:'Quit Desksync',click:()=>quit()}]));}catch{}}
+async function refreshTray(){try{if(app.isPackaged&&!smoke)void updates.check();lastState=await request('/api/state');if(!tray)return;const s=lastState.sync;tray.setToolTip('Desksync · '+(!s?'Needs attention':s.paused?'Paused':s.errors?'Needs attention':s.presentation==='syncing'?'Syncing files':s.presentation==='offline'?'Waiting for other device':'Up to date'));tray.setContextMenu(Menu.buildFromTemplate([{label:'Open Desksync',click:()=>show()},{label:'Open sync folder',click:()=>command('open-folder')},{label:s?.paused?'Resume sync':'Pause sync',enabled:!!s,click:()=>command('pause',{paused:!s.paused})},{label:'Scan now',enabled:!!s,click:()=>command('rescan')},{type:'separator'},{label:'Devices',click:()=>show('devices')},{label:'Settings',click:()=>show('settings')},{type:'separator'},{label:'Quit Desksync',click:()=>quit()}]));}catch{}}
 function createTray(){try{const image=nativeImage.createFromPath(icon).resize({width:24,height:24});tray=new Tray(image);tray.on('click',()=>show());}catch(e){console.warn('Tray unavailable:',e.message);}}
 function menu(){Menu.setApplicationMenu(Menu.buildFromTemplate([
  ...(process.platform==='darwin'?[{label:'Desksync',submenu:[{role:'about'},{type:'separator'},{label:'Quit Desksync',click:()=>quit()}]}]:[]),
  {label:'File',submenu:[{label:'Open sync folder',accelerator:'CmdOrCtrl+O',click:()=>command('open-folder')},{label:'Server connection',click:()=>show('connections')},{label:'Settings',click:()=>show('settings')},{type:'separator'},{label:'Quit Desksync',click:()=>quit()}]},
  {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
  {label:'View',submenu:[{label:'Home',click:()=>show('home')},{label:'Sync activity',click:()=>show('activity')},{label:'Devices',click:()=>show('devices')},{label:'Notifications',click:()=>show('notifications')},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'}]},
- {label:'Help',submenu:[{label:'Setup guide',click:()=>shell.openExternal('https://github.com/PeteZDj/desksync/blob/main/docs/desktop.md')},{label:'About Desksync',click:()=>dialog.showMessageBox(win,{title:'Desksync',message:'Desksync '+app.getVersion(),detail:'Afrosoftware · Encrypted synchronization by Syncthing 2.1.7\nDesktop preview. Updates are manual.'})}]}
+ {label:'Help',submenu:[{label:'Setup guide',click:()=>shell.openExternal('https://github.com/PeteZDj/desksync/blob/main/docs/desktop.md')},{label:'About Desksync',click:()=>dialog.showMessageBox(win,{title:'Desksync',message:'Desksync '+app.getVersion(),detail:'Afrosoftware · Encrypted synchronization by Syncthing 2.1.7\nSigned installer updates are downloaded automatically.'})}]}
  ]));}
 function trusted(event){if(event.sender!==win?.webContents||!localPage(event.senderFrame.url,origin))throw Error('Untrusted desktop request.');}
+ipcMain.handle('update-status',event=>{trusted(event);return updates.status();});
+ipcMain.handle('check-updates',event=>{trusted(event);return updates.check(true);});
+ipcMain.handle('install-update',event=>{trusted(event);return updates.install();});
 ipcMain.handle('pick-folder',async event=>{trusted(event);const r=await dialog.showOpenDialog(win,{title:'Choose your Desksync folder',properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('load-connection',async event=>{trusted(event);const r=await dialog.showOpenDialog(win,{title:'Open Desksync connection',filters:[{name:'Desksync connection',extensions:['desksync','txt']}],properties:['openFile']});if(r.canceled)return null;const f=r.filePaths[0];if(fs.statSync(f).size>1500)throw Error('Connection file too large.');const code=fs.readFileSync(f,'utf8');if(!validConnection(code))throw Error('Invalid connection file.');return code;});
 ipcMain.handle('save-connection',async(event,code)=>{trusted(event);if(!validConnection(code))throw Error('Invalid connection code.');const r=await dialog.showSaveDialog(win,{defaultPath:'My Desksync computer.desksync',filters:[{name:'Desksync connection',extensions:['desksync']}]});if(!r.canceled)fs.writeFileSync(r.filePath,code,{mode:0o600});return !r.canceled;});

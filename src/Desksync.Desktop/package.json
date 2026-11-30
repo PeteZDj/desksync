@@ -23,6 +23,8 @@
     "executableName": "desksync-desktop",
     "asar": true,
     "files": [
+      "updates.cjs",
+      "UpdatePublicKey.pem",
       "main.cjs",
       "preload.cjs",
       "policy.cjs",

@@ -53,8 +53,8 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:9
           NO_PROXY: ''
         run: |
-          ditto -x -k package/desktop-release/*.zip unpacked
-          bundle=$(find unpacked -maxdepth 1 -name '*.app' -print -quit)
+          sudo installer -pkg package/desktop-release/*.pkg -target /
+          bundle=/Applications/Desksync.app
           test -n "$bundle"
           codesign --verify --deep --strict "$bundle"
           "$bundle/Contents/MacOS/desksync-desktop" --smoke-test

@@ -1,0 +1,23 @@
+name: Android installer smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Fetch release APK
+        run: |
+          curl -fsSL "$(jq -r .url releases/android.json)" -o "$RUNNER_TEMP/new.apk"
+          echo "$(jq -r .sha256 releases/android.json)  $RUNNER_TEMP/new.apk" | sha256sum -c -
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash tests/android-smoke.sh

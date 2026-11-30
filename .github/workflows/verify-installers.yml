@@ -54,7 +54,7 @@ jobs:
           NO_PROXY: ''
         run: |
           sudo installer -pkg package/desktop-release/*.pkg -target /
-          bundle=/Applications/Desksync.app
+          bundle=/Applications/desksync-desktop.app
           test -n "$bundle"
           codesign --verify --deep --strict "$bundle"
           "$bundle/Contents/MacOS/desksync-desktop" --smoke-test

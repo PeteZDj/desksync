@@ -7,16 +7,19 @@ sealed class Updates
 {
  readonly string home,cache;readonly HttpClient http=new(){Timeout=TimeSpan.FromMinutes(10)};bool busy;ReleaseManifest? release;string? manifestPath,signaturePath,archive;
  public object State {get;private set;}=new{phase="idle",message="Automatic updates are on",progress=0};
+ public static bool InstalledLocation => AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar).EndsWith(@"\Afrosoftware\Desksync",StringComparison.OrdinalIgnoreCase);
+ public string? LastResult {get {var file=Path.Combine(cache,"last-result.txt");return File.Exists(file)?File.ReadAllText(file).Split(" Previous files retained at ")[0]:null;}}
  public bool Automatic {get;private set;}
- public Updates(string home){this.home=home;cache=Path.Combine(home,"updates");Directory.CreateDirectory(cache);Automatic=!File.Exists(Path.Combine(home,"updates-off"));http.DefaultRequestHeaders.UserAgent.ParseAdd("Desksync/"+Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));}
+ public Updates(string home){this.home=home;cache=Path.Combine(home,"updates");Directory.CreateDirectory(cache);Automatic=!File.Exists(Path.Combine(home,"updates-off"));http.DefaultRequestHeaders.CacheControl=new(){NoCache=true};http.DefaultRequestHeaders.UserAgent.ParseAdd("Desksync/"+Assembly.GetExecutingAssembly().GetName().Version!.ToString(3));}
  public void SetAutomatic(bool enabled){Automatic=enabled;var flag=Path.Combine(home,"updates-off");if(enabled){if(File.Exists(flag))File.Delete(flag);}else File.WriteAllText(flag,"");}
  public async Task<bool> Check(Action notify,bool automatic=false)
  {
   if(busy)return false;busy=true;try
   {
    State=new{phase="checking",message="Checking for updates…",progress=0};notify();
+   if(!InstalledLocation){State=new{phase="portable",message="Open the installed Desksync from Start to receive updates. This copy is running from a build folder.",progress=0};return false;}
    var metadata=await LatestMetadata();var bytes=metadata.Bytes;var signature=metadata.Signature;release=metadata.Release;
-   if(Version.Parse(release.Version)<=Assembly.GetExecutingAssembly().GetName().Version){State=new{phase="current",message="You’re using the latest version",progress=100};return false;}
+   if(Version.Parse(release.Version)<=Assembly.GetExecutingAssembly().GetName().Version){State=new{phase="current",message=$"Up to date · Last checked {DateTime.Now:t}",progress=100};return false;}
    if(automatic&&File.Exists(Path.Combine(cache,"blocked-version.txt"))&&File.ReadAllText(Path.Combine(cache,"blocked-version.txt")).Trim()==release.Version){State=new{phase="error",message="The previous update was rolled back. Automatic retry is paused for this version; check manually to retry.",progress=0};return false;}
    manifestPath=Path.Combine(cache,"update.json");signaturePath=Path.Combine(cache,"update.json.sig");await File.WriteAllBytesAsync(manifestPath,bytes);await File.WriteAllBytesAsync(signaturePath,signature);archive=Path.Combine(cache,"desksync-"+release.Version+".zip");
    State=new{phase="available",message="Desksync "+release.Version+" is available",progress=0};notify();if(automatic&&!Automatic)return false;

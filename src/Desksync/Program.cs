@@ -100,7 +100,7 @@ sealed class DesktopWindow:Form
    var snapshot=JsonSerializer.SerializeToNode(await engine.Snapshot())!;
    if(account.Session!=null&&DateTimeOffset.UtcNow-healthChecked>TimeSpan.FromSeconds(15)){healthChecked=DateTimeOffset.UtcNow;_=ReportStatus(snapshot.DeepClone());}
    PeerHealth.Merge(snapshot,account.Session?.Server["peerHealth"]);lastSnapshot=snapshot;snapshotHealthy=true;
-   Push(new{type="state",sync=snapshot,account=account.Public,managed,error,notice,signIn=signInState,updates=updates.State,automaticUpdates=updates.Automatic,platform="windows",version=Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)});
+   Push(new{type="state",sync=snapshot,account=account.Public,managed,error,notice,signIn=signInState,updates=updates.State,lastUpdateResult=updates.LastResult,automaticUpdates=updates.Automatic,platform="windows",version=Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)});
    var active=snapshot["transfers"]!.AsArray().Any(t=>t?["State"]?.ToString()=="active");var nextPhase=snapshot["paused"]!.GetValue<bool>()?"paused":snapshot["errors"]!.GetValue<int>()>0?"error":active?"syncing":snapshot["presentation"]?.ToString()=="syncing"?"pending":snapshot["presentation"]?.ToString()=="offline"?"offline":"idle";
    if(nextPhase!=iconPhase){iconPhase=nextPhase;SetTrayIcon();}
    var tooltip="Desksync · "+TraySummary();tray.Text=tooltip[..Math.Min(63,tooltip.Length)];

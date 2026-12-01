@@ -35,3 +35,16 @@ check(relative('invalid',now)==='Time unavailable','Invalid timestamps do not di
 check(relative(new Date(now+60000).toISOString(),now)==='Just now','Future clock skew does not display negative minutes');
 check(relative(ago,now+60000)==='6 minutes ago','Relative ages advance without changing event timestamps');
 console.log(checks+' total renderer checks passed.');
+show({activity:[
+ {Name:'sent.zip',Action:'Uploaded to Desktop',Status:'ok',Time:new Date().toISOString()},
+ {Name:'received.txt',Action:'Downloaded',Status:'ok',Time:'2020-01-01T00:00:00Z'},
+ {Name:'edited.txt',Action:'Changed locally',Status:'ok',Time:new Date().toISOString()}
+]});
+click({page:'activity'});click({filter:'downloads'});
+check(app.innerHTML.includes('received.txt')&&!app.innerHTML.includes('sent.zip'),'Downloaded activity is separate from uploads');
+handlers.change({target:{id:'activity-period',value:'today'}});
+check(app.innerHTML.includes('Clear filters')&&!app.innerHTML.includes('received.txt'),'An empty period offers a filter reset');
+click({page:'home'});
+check(app.innerHTML.includes('sent.zip')&&app.innerHTML.includes('received.txt'),'History filters do not hide Home activity');
+click({page:'activity'});click({action:'clear-activity-filters'});
+check(app.innerHTML.includes('sent.zip')&&app.innerHTML.includes('received.txt'),'Reset restores the complete activity list');

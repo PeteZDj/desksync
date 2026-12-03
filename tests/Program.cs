@@ -42,6 +42,19 @@ async Task Options(Engine engine, int rate)
 }
 try
 {
+    var custom=new[]{"/private","// owner rule"};
+    var choice=SyncSelection.Create(false,["Art/Images","notes.txt"]);
+    var rules=choice.Apply(custom);
+    Check(SyncSelection.Read(rules).Paths.SequenceEqual(choice.Paths),"Saved choices reopen on this device");
+    Check(SyncSelection.Create(true,[]).Apply(rules).SequenceEqual(custom),"Returning to full sync preserves owner-written ignore rules");
+    Check(SyncSelection.Create(false,[]).Apply([]).Contains("/*"),"An empty selection excludes all shared items");
+    var refused=false;try{choice.Apply(["#include personal-rules"]);}catch(IOException){refused=true;}
+    Check(refused,"Custom include rules require explicit review before selecting paths");
+    foreach(var unsafeChoice in new[]{"../private","/root","Android/.stignore","C:/","Android/../sibling"})
+    {
+        var invalid=false;try{SyncSelection.Create(false,[unsafeChoice]);}catch(ArgumentException){invalid=true;}
+        Check(invalid,"Selection rejects an invalid or reserved path");
+    }
     var fileRoot = Path.Combine(root, "file-actions"); Directory.CreateDirectory(fileRoot);
     var nested = Path.Combine(fileRoot, "Nested folder"); Directory.CreateDirectory(nested);
     File.WriteAllText(Path.Combine(nested, "Hello # 世界.txt"), "File action fixture");

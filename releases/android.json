@@ -1,7 +1,7 @@
 {
-  "versionCode": 1,
-  "versionName": "0.1.0",
-  "url": "https://github.com/PeteZDj/desksync/releases/download/v0.1.0-android/DeskSync-Android-0.1.0.apk",
-  "sha256": "244b8891d04332c445bd47ebc8b63bfd9b3061080458e863ae519c0d15fd2e5e",
-  "bytes": 133762828
+  "versionCode": 2,
+  "versionName": "0.2.0",
+  "url": "https://github.com/PeteZDj/desksync/releases/download/v0.2.0-android/DeskSync-Android-0.2.0.apk",
+  "sha256": "e30d76ee59d7ed2af46441c137f642fbf0d92a546078c61226cca88c96e5db48",
+  "bytes": 133320460
 }

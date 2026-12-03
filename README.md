@@ -2,13 +2,21 @@
 
 Your files. Your server. A desktop and server app by Afrosoftware, with encrypted synchronization powered by Syncthing. Windows desktop/server releases and Linux/macOS desktop previews are available.
 
-[Download Windows setup 0.3.2](https://github.com/PeteZDj/desksync/releases/download/v0.3.2/Desksync-Setup-0.3.2-win-x64.exe) · [Checksum](https://github.com/PeteZDj/desksync/releases/download/v0.3.2/Desksync-Setup-0.3.2-win-x64.exe.sha256) · [Software page](https://afrosoftware.com/software/desksync)
+[Download Windows setup 0.3.4](https://github.com/PeteZDj/desksync/releases/download/v0.3.4/Desksync-Setup-0.3.4-win-x64.exe) · [Checksum](https://github.com/PeteZDj/desksync/releases/download/v0.3.4/Desksync-Setup-0.3.4-win-x64.exe.sha256) · [Software page](https://afrosoftware.com/software/desksync)
 
-[Linux x64 desktop installer](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-amd64.deb) · [Linux ARM64](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-linux-arm64.deb) · [Mac Apple silicon](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-arm64.dmg) · [Mac Intel](https://github.com/PeteZDj/desksync/releases/download/v0.4.1-desktop/Desksync-0.4.1-mac-x64.dmg)
+[Linux x64 desktop installer](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-linux-amd64.deb) · [Linux ARM64](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-linux-arm64.deb) · [Mac Apple silicon](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-mac-arm64.dmg) · [Mac Intel](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-mac-x64.dmg)
 
-[Download DeskSync for Android 0.1.0](https://github.com/PeteZDj/desksync/releases/download/v0.1.0-android/DeskSync-Android-0.1.0.apk). On Android 8 or later, paste a desktop pairing code, then approve the phone on your desktop. Add files or export synced copies while the app is open. New APKs download automatically and Android asks you to confirm installation.
+[Download DeskSync for Android 0.2.0](https://github.com/PeteZDj/desksync/releases/download/v0.2.0-android/DeskSync-Android-0.2.0.apk). On Android 8 or later, paste a desktop pairing code, then approve the phone on your desktop. Choose what to sync on first launch, then link phone files or folders using the Android storage picker. New APKs download automatically and Android asks you to confirm installation.
 
-## Linux and macOS desktop 0.4.1
+## Selective sync
+
+On Windows, Linux or Mac, open **Settings → Selective sync → Choose what syncs**. Choose the entire DeskSync share or select individual files and folders. Selecting a folder includes new files created inside it. Changing these choices affects only this device. Existing local copies stay in place when deselected.
+
+On Android, select **Android folder only**, **Android plus selected files or folders**, or **Entire DeskSync shared folder** before pairing. For example, linking the phone's Pictures folder shares its contents under `DeskSync/Android/Pictures`. Edits and deletions inside linked folders travel both ways. If both sides change a file independently, DeskSync keeps both versions in their original locations for you to reconcile. Unlink an item to keep both copies and stop mirroring the originals. Removing the linked storage itself, deleting the standalone linked file, or revoking Android storage access can require relinking. DeskSync keeps the other copy for recovery. Android controls which locations the picker can grant, including restrictions on storage roots on Android 11 and later.
+
+Background sync uses an ongoing notification and scheduled network jobs. Android may defer those jobs under battery restrictions or after its foreground-service time limit. Reopen the app after force-stopping it. Keep a separate backup of important files.
+
+## Linux and macOS desktop 0.4.3
 
 Install a standalone desktop application with its own window and icon, native folder and connection-file dialogs, menus, and tray/menu-bar controls. Home, file activity, devices, sign-in and settings live inside the app. Closing the window keeps sync running; Quit stops it. A separate Chrome tab is no longer required.
 
@@ -71,7 +79,7 @@ This is an **unsigned Windows x64 preview**. Windows SmartScreen may show an unk
 
 Quit the old tray app and install the current version once. Existing files, device certificates and folder identity are preserved. The old 0.1 app did not include an updater, so it cannot install this upgrade automatically. Subsequent releases can update from the tray app.
 
-The Windows installer includes the .NET runtime. Microsoft Edge WebView2 is needed for the Windows interface; setup downloads it from Microsoft and checks the Microsoft signature if it is missing. Windows Server 2025 and Windows 11 x64 are the initial Windows targets. Linux uses the separate preview above and does not require WebView2. Android and iPhone releases are not available. Linux and macOS use the separate desktop installer above.
+The Windows installer includes the .NET runtime. Microsoft Edge WebView2 is needed for the Windows interface; setup downloads it from Microsoft and checks the Microsoft signature if it is missing. Windows Server 2025 and Windows 11 x64 are the initial Windows targets. Linux uses the separate preview above and does not require WebView2. The Android download is listed above. Linux and macOS use the separate desktop installer above.
 
 ## Our private Afrosoftware installation
 
@@ -125,7 +133,7 @@ For release maintainers, `scripts/sign-release.ps1` reads a private signing key 
 
 ## How file synchronization works
 
-- Files are ordinary local files in File Explorer, available offline. This release mirrors the complete shared folder. Streaming, virtual-drive placeholders and selective on-demand downloads are not included.
+- Files are ordinary local files in File Explorer, available offline. Choose the complete shared folder or selected files and directories in Settings.
 - Edits, additions, renames and deletions travel both ways when devices reconnect. Concurrent edits can create `.sync-conflict-*` copies; compare and resolve them yourself.
 - Syncthing provides encrypted device-to-device connections. Public discovery and encrypted relays help devices reach each other. Relay operators cannot read file contents but can observe network/device metadata. Router port mapping is disabled by Desksync.
 - Direct connections generally use TCP/UDP 22000; local discovery uses UDP 21027. Outbound discovery/relay traffic must be permitted. No new public FTP or administration port is required. See [Syncthing’s firewall guide](https://docs.syncthing.net/users/firewall.html).

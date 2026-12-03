@@ -6,6 +6,8 @@
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion><RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk</AndroidPackageFormats><AndroidUseAssemblyStore>true</AndroidUseAssemblyStore>
     <AndroidStoreUncompressedFileExtensions>.so</AndroidStoreUncompressedFileExtensions>
+    <!-- Register activity and service JNI callbacks at runtime on both packaged ABIs. -->
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <AndroidManifest>AndroidManifest.xml</AndroidManifest><PublishTrimmed>false</PublishTrimmed><RunAOTCompilation>false</RunAOTCompilation>
   </PropertyGroup>
   <ItemGroup>

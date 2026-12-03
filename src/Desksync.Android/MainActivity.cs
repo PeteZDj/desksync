@@ -53,10 +53,16 @@ public sealed class MainActivity : Activity
             if(!Configured) {ChooseScope();return Task.CompletedTask;}
             Background(!PhoneRuntime.Enabled(this)); return Task.CompletedTask;
         });
+        Action("View recovery copies", () => {
+            var recovery=Path.Combine(FilesDir!.AbsolutePath,"Recovery");Directory.CreateDirectory(recovery);Browse(recovery);return Task.CompletedTask;
+        });
         Action("Check for updates", () => updates.CheckAsync(this,true));
         Label("DeskSync for Android 0.2.0 · Selective sync",13);
         SetActions();
-        if(Configured) _=Start(); else ChooseScope();
+        if(Configured) {
+            if(PhoneRuntime.Enabled(this)) PhoneRuntime.SetBackground(this,true);
+            _=Start();
+        } else ChooseScope();
     }
     private Task Pick(bool tree)
     {

@@ -11,10 +11,12 @@ namespace Desksync.AndroidApp;
 internal static class PhoneLinks
 {
     internal sealed record Link(string Id,string Location,string Name,bool Tree);
-    sealed record Entry(Uri Uri,string Name,bool Directory);
+    sealed record Entry(Uri Uri,string Name,bool Directory,long Size,long Modified);
+    sealed record Cached(long Size,long Modified,long Checked,string Hash);
+    static readonly Dictionary<string,Cached> Fingerprints=new(StringComparer.Ordinal);
     const string DirectoryMark = "<directory>";
     const string DirectoryMime = "vnd.android.document/directory";
-    static readonly string[] Columns = ["document_id","_display_name","mime_type"];
+    static readonly string[] Columns = ["document_id","_display_name","mime_type","_size","last_modified"];
     static readonly SemaphoreSlim Gate = new(1);
     static string Private(Context c) => c.FilesDir!.AbsolutePath;
     static string ListPath(Context c) => Path.Combine(Private(c),"phone-links.json");
@@ -35,7 +37,7 @@ internal static class PhoneLinks
     {
         using var cursor=resolver.Query(uri,Columns,null,null,null) ?? throw new IOException("The phone storage provider is unavailable.");
         if(!cursor.MoveToFirst())throw new IOException("Phone item is unavailable. Reconnect its storage or remove the link.");
-        return new(uri,Name(cursor.GetString(1)!),cursor.GetString(2)==DirectoryMime);
+        return new(uri,Name(cursor.GetString(1)!),cursor.GetString(2)==DirectoryMime,cursor.IsNull(3)?-1:cursor.GetLong(3),cursor.IsNull(4)?0:cursor.GetLong(4));
     }
     static Uri Root(Uri uri,bool tree) => tree?Doc.BuildDocumentUriUsingTree(uri,Doc.GetTreeDocumentId(uri))!:uri;
     public static async Task Add(Context c,Uri uri,bool tree,ActivityFlags flags)
@@ -83,12 +85,23 @@ internal static class PhoneLinks
         {
             var name=cursor.GetString(1)!;
             if(name is ".stfolder" or ".stversions" or ".stignore" || name.StartsWith(".syncthing."))continue;
-            yield return new(Doc.BuildDocumentUriUsingTree(parent,cursor.GetString(0))!,Name(name),cursor.GetString(2)==DirectoryMime);
+            yield return new(Doc.BuildDocumentUriUsingTree(parent,cursor.GetString(0))!,Name(name),cursor.GetString(2)==DirectoryMime,cursor.IsNull(3)?-1:cursor.GetLong(3),cursor.IsNull(4)?0:cursor.GetLong(4));
         }
     }
     static string Digest(Stream stream) { using(stream)return Convert.ToHexString(SHA256.HashData(stream)); }
     static string PhoneHash(ContentResolver r,Entry e) => e.Directory?DirectoryMark:Digest(r.OpenInputStream(e.Uri) ?? throw new IOException("Unable to open "+e.Name));
     static string DiskHash(string path) => Directory.Exists(path)?DirectoryMark:Digest(File.OpenRead(path));
+
+    static string CachedHash(string key,long size,long modified,Func<string> calculate)
+    {
+        long now=Environment.TickCount64;
+        if(size>=0 && modified>0 && Fingerprints.TryGetValue(key,out var known) && known.Size==size && known.Modified==modified && now-known.Checked<300_000)
+            return known.Hash;
+        var hash=calculate();
+        if(Fingerprints.Count>50_000)Fingerprints.Clear();
+        Fingerprints[key]=new(size,modified,now,hash);
+        return hash;
+    }
 
     public static async Task<string?> Run(Context c,string folder,CancellationToken token)
     {
@@ -152,9 +165,13 @@ internal static class PhoneLinks
                 var path=PathFor(k);
                 CheckPath(path);
                 phone.TryGetValue(k,out var doc);
-                string? a=doc==null?null:PhoneHash(resolver,doc), b=disk.Contains(k)?DiskHash(path):null;
+                string? a=doc==null?null:doc.Directory?DirectoryMark:CachedHash(doc.Uri.ToString()!,doc.Size,doc.Modified,()=>PhoneHash(resolver,doc));
+                var info=new FileInfo(path);
+                string? b=!disk.Contains(k)?null:Directory.Exists(path)?DirectoryMark:CachedHash(path,info.Length,info.LastWriteTimeUtc.Ticks,()=>DiskHash(path));
                 baseline.TryGetValue(k,out var last);
                 if(a==b) { if(a==null)baseline.Remove(k);else baseline[k]=a;continue; }
+                if(doc!=null && !doc.Directory && PhoneHash(resolver,doc)!=a || b!=null && b!=DirectoryMark && DiskHash(path)!=b)
+                    { Fingerprints.Clear(); throw new IOException("File changed during sync. Retrying."); }
                 if(a!=last && b!=last || a!=null && b!=null && (a==DirectoryMark || b==DirectoryMark))
                 { conflicts.Add(k.Length==0?link.Name:k); continue; }
                 // Keep the selected root available, and remove only empty directories after processing files.
@@ -166,7 +183,11 @@ internal static class PhoneLinks
                 if(b==DirectoryMark && a==null && last==DirectoryMark)continue;
                 if(a!=last)
                 {
-                    if(a==null) { if(File.Exists(path))File.Delete(path); baseline.Remove(k); continue; }
+                    if(a==null) {
+                        if(File.Exists(path) && DiskHash(path)==last) File.Delete(path);
+                        else throw new IOException("Local file changed before deletion. Retrying.");
+                        baseline.Remove(k); continue;
+                    }
                     var temp=Path.Combine(Private(c),"in-"+Guid.NewGuid().ToString("N"));
                     try
                     {
@@ -196,8 +217,36 @@ internal static class PhoneLinks
                     }
                     if(b!=DirectoryMark)
                     {
-                        using(var input=File.OpenRead(path))using(var output=resolver.OpenOutputStream(doc.Uri,"wt") ?? throw new IOException("Cannot write the phone file."))input.CopyTo(output);
-                        if(PhoneHash(resolver,doc)!=b)throw new IOException("Copy could not be verified. The desktop copy is retained.");
+                        // Keep the previous revision until the provider confirms the new bytes.
+                        var backups=Path.Combine(Private(c),"Recovery");
+                        Directory.CreateDirectory(backups);
+                        var recovery=Path.Combine(backups,Guid.NewGuid().ToString("N")[..8]+"-"+doc.Name);
+                        var staging=Path.Combine(Private(c),"backup-"+link.Id+".tmp");
+                        if(a!=null)
+                        {
+                            try
+                            {
+                                using(var previous=resolver.OpenInputStream(doc.Uri)!)using(var backup=File.Create(staging))previous.CopyTo(backup);
+                                if(DiskHash(staging)!=a)throw new IOException("Phone file changed before writing. Retrying.");
+                                File.Move(staging,recovery);
+                            }
+                            finally {File.Delete(staging);}
+                        }
+                        try
+                        {
+                            using(var input=File.OpenRead(path))using(var output=resolver.OpenOutputStream(doc.Uri,"wt") ?? throw new IOException("Cannot write the phone file."))input.CopyTo(output);
+                            if(PhoneHash(resolver,doc)!=b)throw new IOException("Phone storage did not confirm the complete file.");
+                        }
+                        catch
+                        {
+                            if(File.Exists(recovery))
+                            {
+                                using(var original=File.OpenRead(recovery))using(var output=resolver.OpenOutputStream(doc.Uri,"wt")!)original.CopyTo(output);
+                                if(PhoneHash(resolver,doc)==a)File.Delete(recovery);
+                            }
+                            throw;
+                        }
+                        File.Delete(recovery);Fingerprints.Remove(doc.Uri.ToString()!);
                     }
                     baseline[k]=b;
                 }

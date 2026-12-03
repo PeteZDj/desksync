@@ -112,9 +112,11 @@ sealed class DesktopWindow:Form
  }
  async Task Command(string json)
  {
-  if(json.Length>16000)return;try{var m=JsonNode.Parse(json)!;var action=m["action"]?.ToString();if(action=="ui-ready"){uiLoaded=true;MarkUpdateHealthy();return;}if(action=="ready"){await RefreshState();return;}if(!ready)return;error=null;notice=null;
+  if(json.Length>96000)return;try{var m=JsonNode.Parse(json)!;var action=m["action"]?.ToString();if(action=="ui-ready"){uiLoaded=true;MarkUpdateHealthy();return;}if(action=="ready"){await RefreshState();return;}if(!ready)return;error=null;notice=null;
    switch(action)
    {
+    case "selection-open":Push(await engine.SelectionPage(m["prefix"]?.ToString()??""));return;
+    case "selection-save":await engine.SaveSelection(m["all"]?.GetValue<bool>()??false,m["paths"]!.AsArray().Select(x=>x!.GetValue<string>()).ToArray(),m["revision"]?.ToString()??"");notice="Selective sync saved for this device.";Push(new{type="selection-saved"});break;
     case "rescan":await engine.Rescan();notice="Scan requested. New files and queued changes will be checked.";break;
     case "open-folder":OpenFolder(engine.Settings.Folder);break;
     case "open-item":var localPath=LocalFiles.Resolve(engine.Settings.Folder,m["path"]?.ToString()??"");Process.Start(new ProcessStartInfo(localPath){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(localPath)});break;

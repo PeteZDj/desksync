@@ -1,7 +1,7 @@
 {
   "name": "desksync-desktop",
   "productName": "Desksync",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Private two-way file synchronization for your desktop",
   "author": {
     "name": "Afrosoftware",

@@ -24,7 +24,7 @@ if(args.Contains("--initialize")){if(!engineReady)throw new IOException(startupE
 var token=Environment.GetEnvironmentVariable("DESKSYNC_DESKTOP_TOKEN")??Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var origin=$"http://127.0.0.1:{port}";
 var builder=WebApplication.CreateSlimBuilder(Array.Empty<string>());
-builder.Logging.ClearProviders();builder.WebHost.UseUrls(origin);builder.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=16000);
+builder.Logging.ClearProviders();builder.WebHost.UseUrls(origin);builder.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=96000);
 var app=builder.Build();using var gate=new SemaphoreSlim(1,1);
 CancellationTokenSource? signingIn=null;object? signInState=null;string? error=null,notice=null;
 var version=Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
@@ -52,7 +52,9 @@ app.MapPost("/api/command",async(HttpRequest request)=>{
  if(m["action"]?.ToString()=="retry-engine"){await Initialize();return Results.Json(await State());}
  if(!engineReady)return Results.Json(await State());
  switch(m["action"]?.ToString()){
- case "rescan":await engine.Rescan();notice="Scan requested.";break;
+ case "selection-open":return Results.Json(await engine.SelectionPage(m["prefix"]?.ToString()??""));
+    case "selection-save":await engine.SaveSelection(m["all"]?.GetValue<bool>()??false,m["paths"]!.AsArray().Select(x=>x!.GetValue<string>()).ToArray(),m["revision"]?.ToString()??"");notice="Selective sync saved for this device.";return Results.Json(new{type="selection-saved"});
+    case "rescan":await engine.Rescan();notice="Scan requested.";break;
  case "pause":await engine.Pause(m["paused"]?.GetValue<bool>()==true);break;
  case "shutdown":await engine.Shutdown();app.Lifetime.StopApplication();return Results.Json(new{type="stopping"});
  case "configure":

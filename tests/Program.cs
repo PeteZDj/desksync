@@ -95,8 +95,17 @@ try
         var rejected = false; try { Pairing.Parse(invalid); } catch (ArgumentException) { rejected = true; } Check(rejected, "Reject invalid pairing input");
     }
     var homeA = Path.Combine(root, "a"); var homeB = Path.Combine(root, "b");
-    await Prepare(homeA, 55391, 55201); await Prepare(homeB, 55392, 55202);
-    a = new Engine(homeA, Path.Combine(root, "files-a"), 55391); b = new Engine(homeB, Path.Combine(root, "files-b"), 55392);
+    Check(Engine.ResolveGuiPort("127.0.0.1:5391", Engine.DefaultGuiPort) == Engine.DefaultGuiPort, "Default engine port is accepted");
+    foreach (var (address, requiredPort) in new (string, int?)[] {
+        ("0.0.0.0:55392", null), ("127.0.0.1:65536", null), ("127.0.0.1:55392/path", null),
+        ("127.0.0.1:55392", Engine.DefaultGuiPort) })
+    {
+        var rejected = false;
+        try { Engine.ResolveGuiPort(address, requiredPort); } catch (IOException) { rejected = true; }
+        Check(rejected, $"Reject invalid or mismatched engine address {address} (required port {requiredPort})");
+    }
+    await Prepare(homeA, 55390, 55201); await Prepare(homeB, 55392, 55202);
+    a = new Engine(homeA, Path.Combine(root, "files-a"), 55390); b = new Engine(homeB, Path.Combine(root, "files-b"), 55392);
     await a.Initialize(); await b.Initialize();
     Check(a.Settings.StoragePolicyVersion==1,"Storage migration is persisted for upgrades");
     Check(StoragePolicy.Required((await a.Get("config/options"))["minHomeDiskFree"],1_800_000_000_000)==StoragePolicy.MetadataReserve,"Real engine uses fixed metadata reserve");
@@ -135,7 +144,8 @@ try
     await a.Pause(true); Check((await a.Get("config/folders/" + a.Settings.FolderId))["paused"]!.GetValue<bool>(), "Pause persists in engine"); await a.Pause(false);
     await b.Shutdown(); b.Dispose(); b = null; await Task.Delay(1000);
     File.WriteAllText(Path.Combine(root, "files-b", "offline.txt"), "offline edit");
-    b = new Engine(homeB, guiPort: 55392); await b.Initialize();
+    b = new Engine(homeB, guiPort: null); await b.Initialize();
+    Check((await b.Get("system/ping"))["ping"]?.GetValue<string>() == "pong", "Restart discovers the configured non-default loopback port");
     await WaitFor(() => File.Exists(Path.Combine(a.Settings.Folder, "offline.txt")), "Offline desktop edit transfers after restart");
     File.Delete(Path.Combine(a.Settings.Folder, "from-server.txt"));
     await WaitFor(() => !File.Exists(Path.Combine(b.Settings.Folder, "from-server.txt")), "Deletion synchronizes");

@@ -15,7 +15,15 @@ internal static class Program
   using var service=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\DesksyncSync");var managed=service!=null&&(Option("--data")==null||string.Equals(Option("--data"),@"C:\ProgramData\Desksync",StringComparison.OrdinalIgnoreCase));
   var home=Option("--data")??(managed?@"C:\ProgramData\Desksync":Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Afrosoftware","Desksync"));
   using var singleton=new Mutex(true,"Local\\Desksync-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(home.ToLowerInvariant())))[..16],out var first);if(!first){var existing=FindWindow(null,"Desksync");if(existing!=IntPtr.Zero){ShowWindow(existing,9);SetForegroundWindow(existing);}return;}
-  try{using var engine=new Engine(home,Option("--folder"),int.Parse(Option("--engine-port")??"5391"));if(args.Contains("--initialize")){engine.Initialize().GetAwaiter().GetResult();engine.CompleteSetup(managed||args.Contains("--server")?"server":"desktop","selfhost");return;}Application.Run(new DesktopWindow(engine,managed,args.Contains("--background"),Option("--data")!=null&&!managed?Path.Combine(home,"desktop-ui"):null));}
+  try
+  {
+   var portOption=Option("--engine-port");
+   var requiresDefaultPort=managed||args.Contains("--server");
+   int? enginePort=portOption!=null?int.Parse(portOption):requiresDefaultPort?Engine.DefaultGuiPort:null;
+   using var engine=new Engine(home,Option("--folder"),enginePort);
+   if(args.Contains("--initialize")){engine.Initialize().GetAwaiter().GetResult();engine.CompleteSetup(managed||args.Contains("--server")?"server":"desktop","selfhost");return;}
+   Application.Run(new DesktopWindow(engine,managed,args.Contains("--background"),Option("--data")!=null&&!managed?Path.Combine(home,"desktop-ui"):null));
+  }
   catch(Exception e){MessageBox.Show(e is UnauthorizedAccessException?"This is a managed server. Open Desksync as administrator to manage its private settings. Synchronization continues in the Windows service.":e.Message,"Desksync needs attention");Environment.ExitCode=1;}
  }
  [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]static extern IntPtr FindWindow(string? className,string title);

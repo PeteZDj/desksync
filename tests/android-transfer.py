@@ -95,6 +95,10 @@ def verify(root):
         tap_when("Use this folder")
         tap_when("Allow")
         wait_for(lambda:any("1 linked phone items" in n.get("text","") for n in ui().iter("node")),"Persisted SAF folder grant")
+        adb("shell","echo individual > /sdcard/Documents/DeskSync-single.txt")
+        tap_when("Link a phone file")
+        tap_when("DeskSync-single.txt")
+        wait_for(lambda:any("2 linked phone items" in n.get("text","") for n in ui().iter("node")),"Persisted single document grant")
         tap(control(kind="android.widget.EditText"))
         # Quote for the adb shell so ampersands stay in the typed pairing URI.
         adb("shell", "input text '" + host_code + "'")
@@ -130,6 +134,10 @@ def verify(root):
         def content(path):
             return path.read_text().strip() if path.exists() else None
         wait_for(lambda:content(selected/"phone.txt")=="phone-created","Phone creates file while app is in background",150)
+        single=share/"Android"/"DeskSync-single.txt"
+        wait_for(lambda:content(single)=="individual","Selected individual phone file reaches desktop")
+        single.write_text("individual edit")
+        wait_for(lambda:adb("shell","cat","/sdcard/Documents/DeskSync-single.txt")=="individual edit","Desktop changes reach individually linked file",120)
         (selected/"phone.txt").write_text("desktop edit")
         wait_for(lambda:adb("shell","cat",device_dir+"phone.txt")=="desktop edit","Desktop edit reaches original phone storage",120)
         (selected/"desktop.txt").write_text("from desktop")
@@ -142,7 +150,7 @@ def verify(root):
         wait_for(lambda:adb("shell","if [ -e "+device_dir+"phone.txt ]; then echo yes; else echo no; fi")=="no","Desktop deletion reaches phone",120)
         adb("shell","am","force-stop","com.afrosoftware.desksync")
         adb("shell","am","start","-n","com.afrosoftware.desksync/crc64ebffa86cbaf1c271.MainActivity")
-        wait_for(lambda:any("1 linked phone items" in n.get("text","") for n in ui().iter("node")),"Selection and link survive restart")
+        wait_for(lambda:any("2 linked phone items" in n.get("text","") for n in ui().iter("node")),"Selection and link survive restart")
         wait_for(lambda:control("Join shared folder").get("enabled")=="true","Engine restarts")
         tap_when("View synced files")
         assert control("Android/") is not None

@@ -48,3 +48,15 @@ click({page:'home'});
 check(app.innerHTML.includes('sent.zip')&&app.innerHTML.includes('received.txt'),'History filters do not hide Home activity');
 click({page:'activity'});click({action:'clear-activity-filters'});
 check(app.innerHTML.includes('sent.zip')&&app.innerHTML.includes('received.txt'),'Reset restores the complete activity list');
+
+show({});click({action:'select-open'});
+check(messages.at(-1).action==='selection-open'&&messages.at(-1).prefix==='',"Picker loads the shared root");
+receive({data:{type:'selection',all:true,paths:[],revision:'first',tree:{prefix:'',items:[{path:'Art',name:'Art',directory:true}]}}});
+handlers.change({target:{dataset:{scope:'some'}}});
+handlers.change({target:{dataset:{pick:'Art'},checked:true}});
+click({enter:'Art'});
+receive({data:{type:'selection',all:true,paths:[],revision:'first',tree:{prefix:'Art',items:[{path:'Art/<draft>.jpg',name:'<draft>.jpg',directory:false}]}}});
+check(app.innerHTML.includes('&lt;draft&gt;.jpg') && app.innerHTML.includes('data-unpick="Art"'),"Browsing preserves the selection and escapes file names");
+show({});click({action:'select-save'});
+check(messages.at(-1).action==='selection-save' && !messages.at(-1).all && messages.at(-1).paths.join(',')==='Art' && messages.at(-1).revision==='first',"Selection survives dashboard refresh and saves with its revision");
+receive({data:{type:'selection-saved'}});check(app.innerHTML.includes('Choose what syncs'),"Saving returns to Settings");

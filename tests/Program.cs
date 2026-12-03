@@ -128,6 +128,24 @@ try
     await WaitFor(() => !File.Exists(Path.Combine(b.Settings.Folder, "from-server.txt")), "Deletion synchronizes");
     Check(Directory.Exists(Path.Combine(b.Settings.Folder, ".stversions")) && Directory.EnumerateFiles(Path.Combine(b.Settings.Folder, ".stversions"), "*", SearchOption.AllDirectories).Any(), "Remote deletion retains a version");
     var snapshot=System.Text.Json.JsonSerializer.SerializeToNode(await a.Snapshot())!;Check(snapshot["files"]!.GetValue<long>()>0,"Dashboard reports real file counts");Check(snapshot["diskTotal"]!.GetValue<long>()>0,"Dashboard reports real disk capacity");
+    async Task<JsonNode> PickPage(string prefix="") => System.Text.Json.JsonSerializer.SerializeToNode(await b.SelectionPage(prefix))!;
+    var firstPage=await PickPage();
+    Check(firstPage["all"]!.GetValue<bool>() && firstPage["tree"]!["items"]!.AsArray().Any(x=>x?["name"]?.ToString()=="from-desktop.txt"),"Picker lists real peer files");
+    await b.SaveSelection(false,["Nested/keep[1].txt","Android"],firstPage["revision"]!.ToString());
+    bool stale=false;try{await b.SaveSelection(true,[],firstPage["revision"]!.ToString());}catch(IOException){stale=true;}
+    Check(stale,"Concurrent selection changes reject stale saves");
+    Directory.CreateDirectory(Path.Combine(a.Settings.Folder,"Nested"));
+    Directory.CreateDirectory(Path.Combine(a.Settings.Folder,"Android","Sub"));
+    foreach(var name in new[]{"Nested/keep[1].txt","Nested/keep1.txt","Nested/private.txt","private.txt","Android/Sub/hello.txt"})File.WriteAllText(Path.Combine(a.Settings.Folder,name),name);
+    await a.Rescan();
+    await WaitFor(()=>File.Exists(Path.Combine(b.Settings.Folder,"Android/Sub/hello.txt")) && File.Exists(Path.Combine(b.Settings.Folder,"Nested/keep[1].txt")),"Nested file with literal brackets and whole subtree are selected");
+    var subPage=await PickPage("Nested");
+    Check(subPage["tree"]!["items"]!.AsArray().Any(x=>x?["path"]?.ToString()=="Nested/keep[1].txt"),"Subfolder browser uses correct relative paths");
+    foreach(var name in new[]{"Nested/keep1.txt","Nested/private.txt","private.txt"})Check(!File.Exists(Path.Combine(b.Settings.Folder,name)),"Excluded path stays off device: "+name);
+    File.WriteAllText(Path.Combine(b.Settings.Folder,"local-only.txt"),"private");File.WriteAllText(Path.Combine(b.Settings.Folder,"Android/out.txt"),"phone");await b.Rescan();
+    await WaitFor(()=>File.Exists(Path.Combine(a.Settings.Folder,"Android/out.txt")),"Included edit syncs back");
+    Check(!File.Exists(Path.Combine(a.Settings.Folder,"local-only.txt"))&&File.Exists(Path.Combine(b.Settings.Folder,"from-desktop.txt")),"Excluded edits stay private and existing copies are retained");
+    await b.SaveSelection(true,[],subPage["revision"]!.ToString());await WaitFor(()=>File.Exists(Path.Combine(b.Settings.Folder,"private.txt")),"Restoring full sync fetches previously excluded files");
     var oldFolder=a.Settings.Folder;var newFolder=Path.Combine(root,"relocated");await a.SetFolder(newFolder);Check(File.Exists(Path.Combine(newFolder,"from-desktop.txt")),"Folder relocation copies existing files");Check(File.Exists(Path.Combine(oldFolder,"from-desktop.txt")),"Folder relocation keeps original files");
     await a.Forget(b.DeviceId);
     Check((await a.Get("config/devices")).AsArray().Count == 1, "Device revocation removes trust");

@@ -22,6 +22,34 @@ internal sealed class PhoneSync : IDisposable
         Directory.CreateDirectory(folder);
     }
     public string Folder => folder;
+    public async Task<System.Text.Json.Nodes.JsonArray> Children(string prefix)
+    {
+        if(FolderId==null)return new();
+        var result=await SyncSelection.Browse(Get,FolderId,prefix);
+        return System.Text.Json.JsonSerializer.SerializeToNode(result)!["items"]!.AsArray();
+    }
+    public async Task SetSelection(SyncSelection choice)
+    {
+        if (FolderId == null) { SaveOffline(folder, choice); return; }
+        string route = "db/ignores?folder=" + Uri.EscapeDataString(FolderId);
+        var current = (await Get(route))["ignore"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray() ?? [];
+        using var response = await api.PostAsJsonAsync(route, new { ignore = choice.Apply(current) });
+        response.EnsureSuccessStatusCode();
+    }
+    public static void SaveOffline(string folder, SyncSelection choice)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, ".stignore");
+        var lines = File.Exists(path) ? File.ReadAllLines(path) : [];
+        var temporary = Path.Combine(Path.GetDirectoryName(folder)!, "pending-ignores");
+        File.WriteAllLines(temporary, choice.Apply(lines));
+        File.Move(temporary, path, true);
+    }
+    public static SyncSelection Choice(string folder)
+    {
+        var path = Path.Combine(folder, ".stignore");
+        return SyncSelection.Read(File.Exists(path) ? File.ReadAllLines(path) : []);
+    }
     public string Device { get; private set; } = "";
     public string? FolderId { get; private set; }
     private Java.Lang.Process Start(params string[] args)

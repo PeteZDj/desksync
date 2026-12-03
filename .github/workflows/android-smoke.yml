@@ -1,5 +1,13 @@
 name: Android installer smoke test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Optional versioned DeskSync APK asset URL
+        required: false
+      sha256:
+        description: SHA-256 of the candidate APK
+        required: false
 permissions:
   contents: read
 jobs:
@@ -9,9 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Fetch release APK
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          SHA256: ${{ inputs.sha256 }}
         run: |
-          curl -fsSL "$(jq -r .url releases/android.json)" -o "$RUNNER_TEMP/new.apk"
-          echo "$(jq -r .sha256 releases/android.json)  $RUNNER_TEMP/new.apk" | sha256sum -c -
+          url="${CANDIDATE:-$(jq -r .url releases/android.json)}"
+          hash="${SHA256:-$(jq -r .sha256 releases/android.json)}"
+          [[ "$url" =~ ^https://github.com/PeteZDj/desksync/releases/download/v[0-9a-z.-]+/DeskSync-Android-[0-9.]+\.apk$ && "$hash" =~ ^[0-9a-f]{64}$ ]]
+          curl --retry 4 -fsSL "$url" -o "$RUNNER_TEMP/new.apk"
+          echo "$hash  $RUNNER_TEMP/new.apk" | sha256sum -c -
+          curl --retry 4 -fsSL https://github.com/PeteZDj/desksync/releases/download/v0.1.0-android/DeskSync-Android-0.1.0.apk -o "$RUNNER_TEMP/old.apk"
+          echo "244b8891d04332c445bd47ebc8b63bfd9b3061080458e863ae519c0d15fd2e5e  $RUNNER_TEMP/old.apk" | sha256sum -c -
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

@@ -35,6 +35,23 @@ def tap(node):
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
+def wait_for(check, label, timeout=90):
+    limit=time.monotonic()+timeout
+    while time.monotonic()<limit:
+        try:
+            if check():
+                print("PASS",label,flush=True)
+                return
+        except (RuntimeError, OSError, ET.ParseError):
+            pass
+        time.sleep(1)
+    raise RuntimeError(label+" timed out. Last screen: "+str([n.get("text") for n in ui().iter("node") if n.get("text")]))
+
+
+def tap_when(label):
+    wait_for(lambda: (tap(control(label)) or True),label,25)
+
+
 def verify(root):
     engine = os.environ["DESKSYNC_TEST_ENGINE"]
     home = root / "engine"
@@ -71,6 +88,13 @@ def verify(root):
             raise RuntimeError("Fixture peer did not start")
         folder_id = "desksync-android-qa"
         host_code = "desksync://pair?v=1&device="+host+"&folder="+folder_id+"&name=Fixture"
+        tap_when("Android folder only")
+        wait_for(lambda:control("Ready to pair") is not None,"First startup configures Android-only sync")
+        tap_when("Link a phone folder")
+        tap_when("DeskSyncQA")
+        tap_when("Use this folder")
+        tap_when("Allow")
+        wait_for(lambda:any("1 linked phone items" in n.get("text","") for n in ui().iter("node")),"Persisted SAF folder grant")
         tap(control(kind="android.widget.EditText"))
         # Quote for the adb shell so ampersands stay in the typed pairing URI.
         adb("shell", "input text '" + host_code + "'")
@@ -97,22 +121,33 @@ def verify(root):
         folder=api("config/defaults/folder")
         folder.update(id=folder_id,label="Android QA",path=str(share),devices=[{"deviceID":host},{"deviceID":phone}])
         api("config/folders",[folder])
-        name="android-sync-proof.txt"
-        (share/name).write_text("Paired DeskSync file transfer\n",encoding="utf-8")
-        for _ in range(80):
-            try:
-                if api("system/connections")["connections"].get(phone,{}).get("connected"):
-                    tap(control("View synced files"))
-                    try:
-                        control(name)
-                        print("Native Android paired and received a file from its approved desktop peer.")
-                        return
-                    except RuntimeError:
-                        tap(control("Close"))
-            except (OSError, KeyError):
-                pass
-            time.sleep(2)
-        raise RuntimeError("File did not appear on the phone")
+        selected=share/"Android"/"DeskSyncQA"
+        selected.mkdir(parents=True,exist_ok=True)
+        (share/"excluded-proof.txt").write_text("desktop only")
+        device_dir="/sdcard/Documents/DeskSyncQA/"
+        adb("shell","input","keyevent","KEYCODE_HOME")
+        adb("shell","echo phone-created > "+device_dir+"phone.txt")
+        def content(path):
+            return path.read_text().strip() if path.exists() else None
+        wait_for(lambda:content(selected/"phone.txt")=="phone-created","Phone creates file while app is in background",150)
+        (selected/"phone.txt").write_text("desktop edit")
+        wait_for(lambda:adb("shell","cat",device_dir+"phone.txt")=="desktop edit","Desktop edit reaches original phone storage",120)
+        (selected/"desktop.txt").write_text("from desktop")
+        wait_for(lambda:adb("shell","cat",device_dir+"desktop.txt")=="from desktop","Desktop creates phone file",120)
+        adb("shell","echo phone-edit > "+device_dir+"desktop.txt")
+        wait_for(lambda:content(selected/"desktop.txt")=="phone-edit","Phone edit reaches desktop",120)
+        adb("shell","rm",device_dir+"desktop.txt")
+        wait_for(lambda:not (selected/"desktop.txt").exists(),"Phone deletion reaches desktop",120)
+        (selected/"phone.txt").unlink()
+        wait_for(lambda:adb("shell","if [ -e "+device_dir+"phone.txt ]; then echo yes; else echo no; fi")=="no","Desktop deletion reaches phone",120)
+        adb("shell","am","force-stop","com.afrosoftware.desksync")
+        adb("shell","am","start","-n","com.afrosoftware.desksync/crc64ebffa86cbaf1c271.MainActivity")
+        wait_for(lambda:any("1 linked phone items" in n.get("text","") for n in ui().iter("node")),"Selection and link survive restart")
+        wait_for(lambda:control("Join shared folder").get("enabled")=="true","Engine restarts")
+        tap_when("View synced files")
+        assert control("Android/") is not None
+        assert all(n.get("text")!="excluded-proof.txt" for n in ui().iter("node"))
+        print("PASS Excluded desktop file stays off Android",flush=True)
     finally:
         child.terminate()
         child.wait(timeout=15)

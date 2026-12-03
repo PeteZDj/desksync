@@ -42,7 +42,7 @@ def wait_for(check, label, timeout=90):
             if check():
                 print("PASS",label,flush=True)
                 return
-        except (RuntimeError, OSError, ET.ParseError):
+        except (RuntimeError, OSError, ET.ParseError, subprocess.CalledProcessError):
             pass
         time.sleep(1)
     raise RuntimeError(label+" timed out. Last screen: "+str([n.get("text") for n in ui().iter("node") if n.get("text")]))

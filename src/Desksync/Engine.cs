@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -36,11 +37,13 @@ public sealed record Pairing(string Device, string Folder, string Name)
 
 public sealed partial class Engine : IDisposable
 {
+    public const int DefaultGuiPort = 5391;
+    const string GuiHost = "127.0.0.1";
     // This client only talks to the pinned loopback engine. Never send its key to an environment proxy.
     readonly HttpClient http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
     readonly string data;
     readonly string engineHome;
-    readonly int guiPort;
+    readonly int? requiredGuiPort;
     readonly SemaphoreSlim mutation = new(1, 1);
     public Settings Settings { get; private set; }
     public string DeviceId { get; private set; } = "";
@@ -51,10 +54,10 @@ public sealed partial class Engine : IDisposable
     internal static bool SamePath(string a, string b) => string.Equals(CanonicalPath(a), CanonicalPath(b), PathComparison);
     internal static bool Within(string path, string parent) => SamePath(path,parent) || CanonicalPath(path).StartsWith(Path.EndsInDirectorySeparator(CanonicalPath(parent))?CanonicalPath(parent):CanonicalPath(parent)+Path.DirectorySeparatorChar,PathComparison);
     internal static DriveInfo DiskFor(string path) => OperatingSystem.IsWindows() ? new DriveInfo(Path.GetPathRoot(path)!) : DriveInfo.GetDrives().Where(d=>d.IsReady&&Within(path,d.Name)).OrderByDescending(d=>d.Name.Length).First();
-    public Engine(string dataDirectory, string? folder = null, int guiPort = 5391)
+    public Engine(string dataDirectory, string? folder = null, int? guiPort = DefaultGuiPort)
     {
         if (guiPort < 1024 || guiPort > 65535) throw new ArgumentException("Choose a local API port between 1024 and 65535.");
-        this.guiPort = guiPort;
+        requiredGuiPort = guiPort;
         data = Path.GetFullPath(dataDirectory); engineHome = Path.Combine(data, "engine");
         Directory.CreateDirectory(data);
         var settingsFile = Path.Combine(data, "settings.json");
@@ -101,7 +104,7 @@ public sealed partial class Engine : IDisposable
             if (process.ExitCode != 0) throw new IOException("The sync engine could not create its private configuration.");
             var document = XDocument.Load(configFile); var root = document.Root!;
             root.Elements("folder").Remove();
-            root.Element("gui")!.Element("address")!.Value = "127.0.0.1:" + guiPort;
+            root.Element("gui")!.Element("address")!.Value = $"{GuiHost}:{requiredGuiPort ?? DefaultGuiPort}";
             root.Element("options")!.Element("urAccepted")!.Value = "-1";
             root.Element("options")!.Element("startBrowser")!.Value = "false";
             // Connections may use public discovery and relays; folder contents remain encrypted in transit.
@@ -111,9 +114,8 @@ public sealed partial class Engine : IDisposable
         }
         var xml = XDocument.Load(configFile);
         var gui = xml.Root!.Element("gui")!;
-        var address = gui.Element("address")!.Value;
-        if (address != "127.0.0.1:" + guiPort) throw new IOException("Desksync requires its engine administration API to stay on its configured loopback port.");
-        http.BaseAddress = new Uri("http://" + address + "/rest/");
+        var guiPort = ResolveGuiPort(gui.Element("address")?.Value, requiredGuiPort);
+        http.BaseAddress = new Uri($"http://{GuiHost}:{guiPort}/rest/");
         http.DefaultRequestHeaders.Remove("X-API-Key");http.DefaultRequestHeaders.Add("X-API-Key", gui.Element("apikey")!.Value);
         var available = false;
         try { available = (await Get("system/ping"))["ping"]?.ToString()=="pong"; } catch (HttpRequestException) { }
@@ -126,10 +128,23 @@ public sealed partial class Engine : IDisposable
                 try { if ((await Get("system/ping"))["ping"]?.ToString()=="pong") { available = true; break; } } catch (HttpRequestException) { }
             }
         }
-        if (!available) throw new IOException("The sync engine did not start. Check for another application using port 5391.");
+        if (!available) throw new IOException($"The sync engine did not start. Check for another application using port {guiPort}.");
         var status = await Get("system/status"); DeviceId = status["myID"]!.GetValue<string>();
         if (ensureFolder) await EnsureFolder();
         await ApplyStoragePolicy();
+    }
+    internal static int ResolveGuiPort(string? address, int? requiredPort)
+    {
+        const string prefix = GuiHost + ":";
+        if (address is null || !address.StartsWith(prefix, StringComparison.Ordinal) ||
+            !int.TryParse(address.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ||
+            port is < 1024 or > 65535)
+            throw new IOException("Desksync requires its engine administration API to use a loopback address (127.0.0.1) with a port between 1024 and 65535.");
+
+        if (requiredPort is int expected && port != expected)
+            throw new IOException($"Desksync requires its engine administration API to use port {expected}, but the engine is configured for port {port}.");
+
+        return port;
     }
     public static ProcessStartInfo StartInfo(params string[] args)
     {

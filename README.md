@@ -159,3 +159,7 @@ The updater test builds isolated application fixtures and an ephemeral test key 
 ## Source and licenses
 
 The Afrosoftware wrapper is MIT licensed. The bundled, unmodified Syncthing 2.1.7 engine is MPL-2.0; its license and [exact upstream source](https://github.com/syncthing/syncthing/tree/v2.1.7) are provided. Microsoft .NET and WebView2 license notices are included. Syncthing, Google and Dropbox do not endorse Desksync.
+
+## AfroSoftware Suite for Windows
+
+[AfroSoftware Suite](https://github.com/PeteZDj/afrosoftware-suite) recognizes existing DeskSync installations and offers the official Windows installer. DeskSync continues to use its signed update channel.

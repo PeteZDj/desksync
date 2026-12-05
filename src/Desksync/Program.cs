@@ -119,6 +119,10 @@ sealed class DesktopWindow:Form
     case "selection-save":await engine.SaveSelection(m["all"]?.GetValue<bool>()??false,m["paths"]!.AsArray().Select(x=>x!.GetValue<string>()).ToArray(),m["revision"]?.ToString()??"");notice="Selective sync saved for this device.";Push(new{type="selection-saved"});break;
     case "rescan":await engine.Rescan();notice="Scan requested. New files and queued changes will be checked.";break;
     case "open-folder":OpenFolder(engine.Settings.Folder);break;
+    case "export-publish-request":
+     if(await MediaPublishing.ExportRequest(this,engine.Settings.Folder))
+      notice="Publishing request saved. Send it to your hosting operator when you are ready to share.";
+     break;
     case "open-item":var localPath=LocalFiles.Resolve(engine.Settings.Folder,m["path"]?.ToString()??"");Process.Start(new ProcessStartInfo(localPath){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(localPath)});break;
     case "reveal-item":var revealPath=LocalFiles.Resolve(engine.Settings.Folder,m["path"]?.ToString()??"");Process.Start(new ProcessStartInfo("explorer.exe"){UseShellExecute=true,Arguments="/select,\""+revealPath+"\""});break;
     case "pause":await engine.Pause(m["paused"]?.GetValue<bool>()==true);break;

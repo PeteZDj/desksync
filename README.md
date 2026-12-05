@@ -16,6 +16,10 @@ On Android, select **Android folder only**, **Android plus selected files or fol
 
 Background sync uses an ongoing notification and scheduled network jobs. Android may defer those jobs under battery restrictions or after its foreground-service time limit. Reopen the app after force-stopping it. Keep a separate backup of important files.
 
+## Creator publishing
+
+Export a publishing request from Windows Settings and send it to your self-hosted IIS operator. The operator can publish selected videos, artwork and screenplays under a separate account storage limit. [Self-hosted publishing and GitHub guide](docs/creator-media-publishing.md)
+
 ## Linux and macOS desktop 0.4.3
 
 Install a standalone desktop application with its own window and icon, native folder and connection-file dialogs, menus, and tray/menu-bar controls. Home, file activity, devices, sign-in and settings live inside the app. Closing the window keeps sync running; Quit stops it. A separate Chrome tab is no longer required.

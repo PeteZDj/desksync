@@ -61,7 +61,7 @@ Create `State/Journal`, `State/Work` and `Approvals` beside the configuration. G
 
 Seed the test root with a copy of the current signed Desktop Suite catalog and the Suite public key. Use a separate empty LifeMan downloads directory. The pinned LifeMan publisher validates the signature and release version before printing its `-WhatIf` plan. Its release artifact is hashed but never executed. The successful test should leave both fixture and live catalog bytes unchanged.
 
-For production, first verify the intended release artifact actually came from the approved commit and has the requested version. Configure separate production arguments and a publisher identity that can use the existing Suite signing key and write the approved download roots. The test worker uses Local Service, so verify production signing under its intended identity without exporting the key. Production must be explicitly enabled in server policy and needs a trusted local `Approvals/<id>.json` with the exact `requestSha256` from the signed, blocked receipt. Keep those approval files off the sync share. Do not switch the test profile to live roots.
+For LifeMan production, verify the intended release artifact came from the approved commit and has the requested version. Configure separate production arguments and a publisher identity that can use the existing Suite signing key and write the approved download roots. Verify signing under that worker identity without exporting the key. A manually approved release needs a local `Approvals/<id>.json` with the exact `requestSha256` from the signed, blocked receipt. Keep approval files off the sync share. The current server runs LifeMan in the test roots with production disabled for that project.
 
 After an approved LifeMan publish, LifeMan's script adds the versioned installer under lifeman.xyz and updates the signed AfroSoftware Windows Suite catalog used by the Suite. Verify the resulting catalog signature, encoded version, URL, length and download hash. This path is independent of Android.
 
@@ -69,4 +69,16 @@ For another app or website, add its own approved project, release commit, pinned
 
 ## Retries and logs
 
-The worker records a durable start before launching a publisher. Repeated request IDs return their existing receipt. If the worker exits after starting a publisher, reconcile the target and server logs before attempting a new release. A second production request for the same project/version stays blocked after any prior execution attempt. The Deploy tab shows the signed result, including rejected, blocked, failed and successful jobs. Publisher logs remain in server-only `State/Work`.
+The worker records a durable start before launching a publisher. Repeated request IDs return their existing receipt. If the worker exits after starting a publisher, reconcile the target and server logs before attempting a new release. A new request for the same version can run after a verified rollback or a failed preflight. The Deploy tab shows the signed result, including rejected, blocked, failed and successful jobs. Publisher logs remain in server-only `State/Work`.
+
+## Foodlog and AfroSoftware Suite automation
+
+On the server, use `autoPromoteSubmitters` on named projects to allow production without an individual approval file. A production request must come from an enrolled signing key with that project grant. Email addresses are account labels. The request signature authenticates a release. A project can accept exact commit pins or commits already on its configured GitHub main branch. The worker performs a pinned publisher preflight before it writes a production start.
+
+- **Foodlog web** uses `New-FoodlogWebRelease.ps1` to build a ZIP from a clean approved checkout. Its versioned assets and manifest bind the ZIP to the signed request. The publisher verifies new assets before switching the page and service worker.
+- **Foodlog Android** uses the existing Foodlog website signing identity. Build and sign on the authorized signing machine. The server checks the certificate, package, version and install-update permission. The Foodlog website feed and the signed AfroSoftware Android catalog reference verified copies of the same APK.
+- **Suite Windows and Android** use the existing Suite catalog key in the scheduler account's CNG store. The publisher verifies the current signed catalog, updates the matching product, and preserves the other catalog rows.
+
+For projects that set `requiresUpgradeSmoke`, test the exact APK on an Android device by installing it over the current release and launching it. Submit that APK with `-UpgradeFrom` and `-UpgradeSmokePassed` as well as the regular production arguments. The worker signs a blocked receipt when that evidence is missing. It rejects an attestation for an APK with a different hash or a tested previous version that differs from the live feed.
+
+Each publisher verifies public assets and feeds before it returns success. The transaction retains the previous files on the server and restores them if verification fails.

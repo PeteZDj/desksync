@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Submit')][string]$RequestKey,
     [Parameter(Mandatory, ParameterSetName = 'Submit')][ValidatePattern('^[a-z][a-z0-9-]{1,49}$')][string]$KeyId,
     [Parameter(ParameterSetName = 'Submit')][ValidateSet('dry-run','production')][string]$Mode = 'dry-run',
+    [Parameter(ParameterSetName = 'Submit')][version]$UpgradeFrom,
+    [Parameter(ParameterSetName = 'Submit')][switch]$UpgradeSmokePassed,
     [Parameter(ParameterSetName = 'Submit')][guid]$RequestId,
     [Parameter(Mandatory, ParameterSetName = 'Status')][string]$ReceiptPublicKey,
     [Parameter(ParameterSetName = 'Status')][guid]$StatusId
@@ -56,6 +58,14 @@ $payload = [ordered]@{
     version = $Version.ToString(); mode = $Mode
     submittedUtc = [datetime]::UtcNow.ToString('o')
     artifact = @{ name = "artifact$extension"; bytes = $inputFile.Length; sha256 = (Get-FileHash -LiteralPath $inputFile.FullName).Hash.ToLowerInvariant() }
+}
+if ($UpgradeFrom -or $UpgradeSmokePassed) {
+    if ($extension -ne '.apk' -or -not $UpgradeSmokePassed -or -not $UpgradeFrom -or $UpgradeFrom -ge $Version) {
+        throw 'An Android upgrade receipt needs a tested previous version and a passing upgrade.'
+    }
+    $payload.upgradeSmoke = @{
+        from = $UpgradeFrom.ToString(); result = 'passed'; apkSha256 = $payload.artifact.sha256
+    }
 }
 $target = Join-Path $folder $payload.artifact.name
 $temporary = "$target.$([guid]::NewGuid().ToString('N')).tmp"

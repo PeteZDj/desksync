@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Desksync;
 
 internal sealed record DeployJob(string Id, string Project, string Version, string Mode, string Commit,
-    string State, string Message, string CheckedUtc);
+    string State, string Message, string CheckedUtc, string Detail);
 internal sealed record DeploySnapshot(bool Configured, DeployJob[] Jobs, int Unverified);
 
 internal static class DeployReceipts
@@ -47,7 +47,8 @@ internal static class DeployReceipts
                         !entry.TryGetProperty("schema", out var schema) || schema.GetInt32() != 1)
                         throw new IOException("Invalid receipt.");
                     jobs.Add(new(id, Text(entry, "project"), Text(entry, "version"), Text(entry, "mode"),
-                        Text(entry, "commit"), Text(entry, "state"), Text(entry, "message"), Text(entry, "checkedUtc")));
+                        Text(entry, "commit"), Text(entry, "state"), Text(entry, "message"), Text(entry, "checkedUtc"),
+                        Regex.Replace(Text(entry, "detail"), @"\x1B?\[[0-9;]+m", "")));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or
                     JsonException or FormatException or InvalidOperationException)

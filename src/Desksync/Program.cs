@@ -108,7 +108,7 @@ sealed class DesktopWindow:Form
    foreach(var job in deploy.Jobs)
    {
     var changed=!seenDeployStates.TryGetValue(job.Id,out var previous)||previous!=job.State;
-    if(deployHistoryLoaded&&changed&&job.State is ("dry-run-passed" or "published" or "failed" or "blocked" or "rejected" or "review-required"))
+    if(deployHistoryLoaded&&changed&&job.State is ("dry-run-passed" or "published" or "failed" or "preflight-failed" or "rolled-back" or "blocked" or "rejected" or "review-required"))
      tray.ShowBalloonTip(4000,"DeskSync Deploy",job.Message,job.State is "dry-run-passed" or "published"?ToolTipIcon.Info:ToolTipIcon.Warning);
     seenDeployStates[job.Id]=job.State;
    }

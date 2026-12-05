@@ -39,7 +39,7 @@ if ($inputFile.PSIsContainer -or $inputFile.Length -le 0 -or ($inputFile.Attribu
     throw 'Choose an ordinary, nonempty release artifact.'
 }
 $extension = $inputFile.Extension.ToLowerInvariant()
-if ($extension -notin @('.exe','.zip','.msi')) { throw 'Unsupported artifact extension.' }
+if ($extension -notin @('.exe','.zip','.msi','.apk')) { throw 'Unsupported artifact extension.' }
 
 $inbox = Join-Path $Handoff 'Inbox'
 Assert-DeployDirectory $inbox

@@ -123,7 +123,7 @@ try {
                 $version.ToString() -cne $request.version -or $request.mode -cnotin @('dry-run','production') -or
                 $submitted.ToUniversalTime() -gt [datetime]::UtcNow.AddMinutes(5) -or
                 $submitted.ToUniversalTime() -lt [datetime]::UtcNow.AddDays(-2) -or
-                $request.artifact.name -cnotmatch '^artifact\.(exe|zip|msi)$' -or
+                $request.artifact.name -cnotmatch '^artifact\.(exe|zip|msi|apk)$' -or
                 $request.artifact.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $request.artifact.bytes -isnot [long] -or
                 $request.artifact.bytes -le 0) { throw 'Invalid or expired request.' }
             $project = $config.projects[$request.project]

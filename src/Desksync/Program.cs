@@ -15,7 +15,7 @@ internal static class Program
   using var service=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\DesksyncSync");var managed=service!=null&&(Option("--data")==null||string.Equals(Option("--data"),@"C:\ProgramData\Desksync",StringComparison.OrdinalIgnoreCase));
   var home=Option("--data")??(managed?@"C:\ProgramData\Desksync":Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Afrosoftware","Desksync"));
   using var singleton=new Mutex(true,"Local\\Desksync-"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(home.ToLowerInvariant())))[..16],out var first);if(!first){var existing=FindWindow(null,"Desksync");if(existing!=IntPtr.Zero){ShowWindow(existing,9);SetForegroundWindow(existing);}return;}
-  try{using var engine=new Engine(home,Option("--folder"),int.Parse(Option("--engine-port")??"5391"));if(args.Contains("--initialize")){engine.Initialize().GetAwaiter().GetResult();engine.CompleteSetup(managed||args.Contains("--server")?"server":"desktop","selfhost");return;}Application.Run(new DesktopWindow(engine,managed,args.Contains("--background"),Option("--data")!=null&&!managed?Path.Combine(home,"desktop-ui"):null));}
+  try{using var engine=new Engine(home,Option("--folder"),int.Parse(Option("--engine-port")??"5391"));if(args.Contains("--initialize")){engine.Initialize().GetAwaiter().GetResult();engine.CompleteSetup(managed||args.Contains("--server")?"server":"desktop","selfhost");return;}Application.Run(new DesktopWindow(engine,managed,args.Contains("--background"),Option("--data")!=null&&!managed?Path.Combine(home,"desktop-ui"):null,args.Contains("--deploy")));}
   catch(Exception e){MessageBox.Show(e is UnauthorizedAccessException?"This is a managed server. Open Desksync as administrator to manage its private settings. Synchronization continues in the Windows service.":e.Message,"Desksync needs attention");Environment.ExitCode=1;}
  }
  [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]static extern IntPtr FindWindow(string? className,string title);
@@ -27,13 +27,16 @@ sealed class DesktopWindow:Form
  const string Origin="https://app.desksync.local";
  const string IconOrigin="https://icons.desksync.local";
  readonly WindowsFileIcons fileIcons=new();
+ readonly Dictionary<string,string> seenDeployStates=new();
+ bool deployHistoryLoaded,showDeployOnStart;
     readonly Engine engine;readonly bool managed,background;readonly Account account;readonly Updates updates;readonly string userHome;
  readonly WebView2 view=new(){Dock=DockStyle.Fill,DefaultBackgroundColor=Color.FromArgb(247,249,252)};
  readonly NotifyIcon tray;readonly System.Windows.Forms.Timer iconTimer=new(){Interval=500};Icon? statusIcon;JsonNode? lastSnapshot;ToolStripItem? trayHeader;readonly Dictionary<string,ToolStripItem> trayTransfers=[];string iconPhase="idle",lastIssue="";int iconFrame;DateTimeOffset healthChecked;bool reportingHealth;readonly System.Windows.Forms.Timer timer=new(){Interval=2500};
  bool ready,refreshing,quitting,updateCheckRunning,updateReady,autoInstall,uiLoaded,snapshotHealthy;DateTimeOffset updateChecked;string? error,notice;CancellationTokenSource? signIn;object? signInState;DateTimeOffset accountChecked;
- public DesktopWindow(Engine engine,bool managed,bool background,string? stateHome=null)
+ public DesktopWindow(Engine engine,bool managed,bool background,string? stateHome=null,bool showDeployOnStart=false)
  {
   this.engine=engine;this.managed=managed;this.background=background;userHome=stateHome??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Afrosoftware","DesksyncDesktop");Directory.CreateDirectory(userHome);Engine.Restrict(userHome);account=new Account(userHome);updates=new Updates(userHome);Text="Desksync";Size=new Size(1080,770);MinimumSize=new Size(900,650);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(247,249,252);Icon=Brand.Icon();Controls.Add(view);AddMenus();
+  this.showDeployOnStart=showDeployOnStart;
   var menu=BuildTrayMenu();
   tray=new NotifyIcon{Icon=Icon,Text="Desksync · starting",Visible=true,ContextMenuStrip=menu};tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)ShowPage(lastSnapshot?["presentation"]?.ToString()=="syncing"?"activity":lastSnapshot?["errors"]?.GetValue<int>()>0?"notifications":"home");};tray.DoubleClick+=(_,_)=>ShowPage("activity");iconTimer.Tick+=(_,_)=>{if(iconPhase=="syncing")SetTrayIcon();};iconTimer.Start();FormClosing+=(_,e)=>{if(!quitting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};FormClosed+=(_,_)=>{timer.Dispose();iconTimer.Dispose();tray.Dispose();statusIcon?.Dispose();signIn?.Cancel();account.Dispose();view.Dispose();};Shown+=async(_,_)=>{if(background)Hide();await Start();};timer.Tick+=async(_,_)=>{await RefreshState();if(autoInstall&&updateReady)await ApplyUpdateIfIdle();if(DateTimeOffset.UtcNow-updateChecked>TimeSpan.FromHours(4)){updateChecked=DateTimeOffset.UtcNow;_=CheckUpdates(true);}};
  }
@@ -81,7 +84,7 @@ sealed class DesktopWindow:Form
    foreach(var item in menu.Items.Cast<ToolStripItem>().ToArray())item.Dispose();menu.Items.Clear();trayTransfers.Clear();trayHeader=menu.Items.Add("Desksync · "+TraySummary());trayHeader.Enabled=false;
    foreach(var transfer in lastSnapshot?["transfers"]?.AsArray().Take(3)??[]){if(transfer==null)continue;var item=menu.Items.Add(TransferLabel(transfer),null,(_,_)=>ShowPage("activity"));trayTransfers[transfer["Id"]!.ToString()]=item;}
    if(lastSnapshot?["issues"]?.AsArray().FirstOrDefault() is JsonNode issue){var text=issue["Message"]?.ToString()??"Needs attention";menu.Items.Add(text.Length>75?text[..72]+"…":text,null,(_,_)=>ShowPage("notifications"));}
-   menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Open Desksync",null,(_,_)=>ShowPage("home"));menu.Items.Add("Open Desksync folder",null,(_,_)=>OpenFolder(engine.Settings.Folder));
+   menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Open Desksync",null,(_,_)=>ShowPage("home"));menu.Items.Add("Open Desksync folder",null,(_,_)=>OpenFolder(engine.Settings.Folder));menu.Items.Add("Deploy",null,(_,_)=>ShowPage("deploy"));
    var paused=lastSnapshot?["paused"]?.GetValue<bool>()==true;menu.Items.Add(paused?"Resume sync":"Pause sync",null,(_,_)=>_=Run(async()=>await engine.Pause(!paused)));
    menu.Items.Add("Uploads & downloads",null,(_,_)=>ShowPage("activity"));menu.Items.Add("Devices",null,(_,_)=>ShowPage("devices"));menu.Items.Add("Scan now",null,(_,_)=>_=Run(engine.Rescan));menu.Items.Add("Settings",null,(_,_)=>ShowPage("settings"));menu.Items.Add("Check for updates",null,(_,_)=>_=CheckUpdates(false));menu.Items.Add(new ToolStripSeparator());
    menu.Items.Add(managed?"Close dashboard":"Quit Desksync",null,(_,_)=>_=Run(async()=>{if(ready&&!managed)await engine.Shutdown();quitting=true;Close();}));
@@ -100,7 +103,17 @@ sealed class DesktopWindow:Form
    var snapshot=JsonSerializer.SerializeToNode(await engine.Snapshot())!;
    if(account.Session!=null&&DateTimeOffset.UtcNow-healthChecked>TimeSpan.FromSeconds(15)){healthChecked=DateTimeOffset.UtcNow;_=ReportStatus(snapshot.DeepClone());}
    PeerHealth.Merge(snapshot,account.Session?.Server["peerHealth"]);lastSnapshot=snapshot;snapshotHealthy=true;
-   Push(new{type="state",sync=snapshot,account=account.Public,managed,error,notice,signIn=signInState,updates=updates.State,lastUpdateResult=updates.LastResult,automaticUpdates=updates.Automatic,platform="windows",version=Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)});
+   var deploy=DeployReceipts.Read(engine.Settings.Folder);
+   Push(new{type="state",sync=snapshot,deploy,account=account.Public,managed,error,notice,signIn=signInState,updates=updates.State,lastUpdateResult=updates.LastResult,automaticUpdates=updates.Automatic,platform="windows",version=Assembly.GetExecutingAssembly().GetName().Version!.ToString(3)});
+   foreach(var job in deploy.Jobs)
+   {
+    var changed=!seenDeployStates.TryGetValue(job.Id,out var previous)||previous!=job.State;
+    if(deployHistoryLoaded&&changed&&job.State is ("dry-run-passed" or "published" or "failed" or "blocked" or "rejected" or "review-required"))
+     tray.ShowBalloonTip(4000,"DeskSync Deploy",job.Message,job.State is "dry-run-passed" or "published"?ToolTipIcon.Info:ToolTipIcon.Warning);
+    seenDeployStates[job.Id]=job.State;
+   }
+   deployHistoryLoaded=true;
+   if(showDeployOnStart){showDeployOnStart=false;ShowPage("deploy");}
    var active=snapshot["transfers"]!.AsArray().Any(t=>t?["State"]?.ToString()=="active");var nextPhase=snapshot["paused"]!.GetValue<bool>()?"paused":snapshot["errors"]!.GetValue<int>()>0?"error":active?"syncing":snapshot["presentation"]?.ToString()=="syncing"?"pending":snapshot["presentation"]?.ToString()=="offline"?"offline":"idle";
    if(nextPhase!=iconPhase){iconPhase=nextPhase;SetTrayIcon();}
    var tooltip="Desksync · "+TraySummary();tray.Text=tooltip[..Math.Min(63,tooltip.Length)];
@@ -119,6 +132,7 @@ sealed class DesktopWindow:Form
     case "selection-save":await engine.SaveSelection(m["all"]?.GetValue<bool>()??false,m["paths"]!.AsArray().Select(x=>x!.GetValue<string>()).ToArray(),m["revision"]?.ToString()??"");notice="Selective sync saved for this device.";Push(new{type="selection-saved"});break;
     case "rescan":await engine.Rescan();notice="Scan requested. New files and queued changes will be checked.";break;
     case "open-folder":OpenFolder(engine.Settings.Folder);break;
+    case "open-deploy-handoff":OpenFolder(LocalFiles.Resolve(engine.Settings.Folder,"IIS Handoff/DeskSync Deploy/Test"));break;
     case "export-publish-request":
      if(await MediaPublishing.ExportRequest(this,engine.Settings.Folder))
       notice="Publishing request saved. Send it to your hosting operator when you are ready to share.";

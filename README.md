@@ -20,6 +20,10 @@ Background sync uses an ongoing notification and scheduled network jobs. Android
 
 Export a publishing request from Windows Settings and send it to your self-hosted IIS operator. The operator can publish selected videos, artwork and screenplays under a separate account storage limit. [Self-hosted publishing and GitHub guide](docs/creator-media-publishing.md)
 
+## DeskSync Deploy
+
+Submit signed release jobs through a synced inbox and track server results in the Windows Deploy tab. The IIS worker runs on a schedule and can dry-run a pinned publisher while production stays disabled. [DeskSync Deploy setup and release workflow](docs/deploy.md)
+
 ## Linux and macOS desktop 0.4.3
 
 Install a standalone desktop application with its own window and icon, native folder and connection-file dialogs, menus, and tray/menu-bar controls. Home, file activity, devices, sign-in and settings live inside the app. Closing the window keeps sync running; Quit stops it. A separate Chrome tab is no longer required.

@@ -82,3 +82,8 @@ On the server, use `autoPromoteSubmitters` on named projects to allow production
 For projects that set `requiresUpgradeSmoke`, test the exact APK on an Android device by installing it over the current release and launching it. Submit that APK with `-UpgradeFrom` and `-UpgradeSmokePassed` as well as the regular production arguments. The worker signs a blocked receipt when that evidence is missing. It rejects an attestation for an APK with a different hash or a tested previous version that differs from the live feed.
 
 Each publisher verifies public assets and feeds before it returns success. The transaction retains the previous files on the server and restores them if verification fails.
+## Submit from the signed-in Windows client
+
+DeskSync for Windows includes `Submit-DeskSyncRelease.ps1` next to `Desksync.exe`. The command checks the active AfroSoftware session, reads the installed client's sync-folder setting and uses the enrolled workstation key in the local profile. A server operator approves each project once. The signed request and artifact travel through DeskSync, and the Deploy tab shows the signed result.
+
+Call the script with `-Project`, `-Artifact` and `-ReleaseManifest`. The manifest supplies `version`, `source.commit`, and the artifact filename, length and SHA-256 under `artifacts`. The default is a dry run. Add `-Production` to request publication or use `-StatusId` to read a signed receipt. The installer includes the existing lower-level command for custom profiles.

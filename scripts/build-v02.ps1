@@ -13,6 +13,9 @@ foreach($component in @('Desksync.Service','Desksync.Updater')) {
  Copy-Item -LiteralPath (Join-Path $output "$component.exe") -Destination $app -Force
 }
 Copy-Item -LiteralPath (Join-Path $root 'vendor\syncthing.exe') -Destination $app -Force
+foreach ($script in 'Submit-DeskSyncRelease.ps1','Invoke-DeskSyncDeploy.ps1','Deploy.Protocol.ps1') {
+ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "deploy\$script") -Destination $app -Force
+}
 foreach($file in @('README.md','LICENSE')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $app -Force}
 foreach($notice in @('SYNCTHING-LICENSE.txt','DOTNET-LICENSE.txt','DOTNET-THIRD-PARTY-NOTICES.txt','WEBVIEW2-LICENSE.txt','WEBVIEW2-NOTICE.txt')){Copy-Item -LiteralPath (Join-Path $root "vendor\$notice") -Destination $app -Force}
 $files=@((Get-ChildItem -LiteralPath $app -File | Where-Object {$_.Extension -notin '.pdb','.xml'}).FullName)

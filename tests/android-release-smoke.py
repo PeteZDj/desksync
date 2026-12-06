@@ -59,8 +59,8 @@ def launch(package):
     adb("shell", "am", "start", "-W", "-n", component)
 
 
-adb("shell", "wm", "size", "1080x1920")
-adb("shell", "wm", "density", "320")
+adb("shell", "wm", "size", "1080x2280")
+adb("shell", "wm", "density", "300")
 upgrade(desksync, "desksync", 3)
 launch(desksync)
 find(lambda n: text(n, "Continue with Google"))
@@ -73,12 +73,23 @@ find(lambda n: text(n, "Apps for Android"))
 click(find(lambda n: text(n, "Account")))
 find(lambda n: text(n, "Open browser"))
 click(find(lambda n: text(n, "Cancel")))
+search = find(lambda n: n.get("class") == "android.widget.EditText")
+click(search)
+adb("shell", "input", "text", "ISPvu")
+adb("shell", "input", "keyevent", "KEYCODE_ENTER")
 find(lambda n: n.get("content-desc") == "Install ISPvu", scroll=True)
-tree = snapshot()
-card = next(n for n in tree.iter("node") if any(
-    d.get("content-desc") == "Install ISPvu" for d in n.findall("node")
-))
-download = next(n for n in card.iter("node") if text(n, "Download APK"))
-click(download)
+click(find(lambda n: text(n, "Download APK"), scroll=True))
 find(lambda n: text(n, "APK saved in Downloads"), seconds=90, scroll=True)
-print("Passed signed in-place upgrades, account UI, catalog discovery and verified APK download.")
+adb("shell", "appops", "set", suite, "REQUEST_INSTALL_PACKAGES", "allow")
+click(find(lambda n: n.get("content-desc") == "Install ISPvu", scroll=True))
+click(find(lambda n: n.get("text", "").casefold() == "install" and
+           n.get("package", "").startswith(("com.android.packageinstaller", "com.google.android.packageinstaller",
+                                            "com.android.permissioncontroller", "com.google.android.permissioncontroller"))))
+deadline = time.monotonic() + 50
+while time.monotonic() < deadline:
+    if "com.afrosoftware.ispvu" in adb("shell", "pm", "list", "packages", "com.afrosoftware.ispvu"):
+        break
+    time.sleep(1)
+else:
+    raise AssertionError("The Android installer did not install the verified APK.")
+print("Passed in-place upgrades, account UI, signed catalog, saved APK and Android installer.")

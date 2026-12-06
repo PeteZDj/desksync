@@ -49,7 +49,17 @@ def wait_for(check, label, timeout=90):
 
 
 def tap_when(label):
-    wait_for(lambda: (tap(control(label)) or True),label,25)
+    deadline = time.monotonic() + 24
+    for attempt in range(8):
+        try:
+            tap(control(label))
+            return
+        except RuntimeError:
+            if time.monotonic() >= deadline:
+                break
+            start, end = (600, 1640) if attempt < 3 else (1640, 600)
+            adb("shell", "input", "swipe", "540", str(start), "540", str(end), "360")
+    raise RuntimeError("Control not visible: " + label)
 
 
 def verify(root):
@@ -88,6 +98,7 @@ def verify(root):
             raise RuntimeError("Fixture peer did not start")
         folder_id = "desksync-android-qa"
         host_code = "desksync://pair?v=1&device="+host+"&folder="+folder_id+"&name=Fixture"
+        tap_when("Choose what syncs")
         tap_when("Android folder only")
         wait_for(lambda:control("Ready to pair") is not None,"First startup configures Android-only sync")
         tap_when("Link a phone folder")
@@ -99,6 +110,7 @@ def verify(root):
         tap_when("Link a phone file")
         tap_when("DeskSync-single.txt")
         wait_for(lambda:any("2 linked phone items" in n.get("text","") for n in ui().iter("node")),"Persisted single document grant")
+        tap_when("Join shared folder")
         tap(control(kind="android.widget.EditText"))
         # Quote for the adb shell so ampersands stay in the typed pairing URI.
         adb("shell", "input text '" + host_code + "'")

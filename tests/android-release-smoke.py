@@ -1,0 +1,84 @@
+"""Upgrade both production packages and exercise a signed store download."""
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+from xml.etree import ElementTree
+
+packages = Path(os.environ["RUNNER_TEMP"])
+suite = "com.afrosoftware.suite"
+desksync = "com.afrosoftware.desksync"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True, timeout=110).strip()
+
+
+def snapshot():
+    adb("shell", "uiautomator", "dump", "/sdcard/release-smoke.xml")
+    return ElementTree.fromstring(adb("shell", "cat", "/sdcard/release-smoke.xml"))
+
+
+def find(predicate, seconds=60, scroll=False):
+    deadline = time.monotonic() + seconds
+    root = None
+    while time.monotonic() < deadline:
+        try:
+            root = snapshot()
+            node = next((node for node in root.iter("node") if predicate(node)), None)
+            if node is not None:
+                return node
+        except (ElementTree.ParseError, subprocess.SubprocessError):
+            pass
+        if scroll:
+            adb("shell", "input", "swipe", "490", "1650", "490", "740", "300")
+        time.sleep(.5)
+    raise AssertionError(f"Missing control. Last screen: {[n.get('text') for n in root.iter('node')] if root is not None else 'unavailable'}")
+
+
+def text(node, value):
+    return value.casefold() in node.get("text", "").casefold()
+
+
+def click(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def upgrade(package, file, code):
+    assert "Success" in adb("install", str(packages / (file + "-old.apk")))
+    assert "Success" in adb("install", "-r", str(packages / (file + ".apk")))
+    assert re.search(r"versionCode=" + str(code) + r"\b", adb("shell", "dumpsys", "package", package))
+
+
+def launch(package):
+    component = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN",
+                    "-c", "android.intent.category.LAUNCHER", package).splitlines()[-1]
+    assert component.startswith(package + "/")
+    adb("shell", "am", "start", "-W", "-n", component)
+
+
+adb("shell", "wm", "size", "1080x1920")
+adb("shell", "wm", "density", "320")
+upgrade(desksync, "desksync", 3)
+launch(desksync)
+find(lambda n: text(n, "Continue with Google"))
+click(find(lambda n: text(n, "Choose what syncs"), scroll=True))
+find(lambda n: text(n, "Android folder only"))
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+upgrade(suite, "suite", 5)
+launch(suite)
+find(lambda n: text(n, "Apps for Android"))
+click(find(lambda n: text(n, "Account")))
+find(lambda n: text(n, "Open browser"))
+click(find(lambda n: text(n, "Cancel")))
+find(lambda n: n.get("content-desc") == "Install ISPvu", scroll=True)
+tree = snapshot()
+card = next(n for n in tree.iter("node") if any(
+    d.get("content-desc") == "Install ISPvu" for d in n.findall("node")
+))
+download = next(n for n in card.iter("node") if text(n, "Download APK"))
+click(download)
+find(lambda n: text(n, "APK saved in Downloads"), seconds=90, scroll=True)
+print("Passed signed in-place upgrades, account UI, catalog discovery and verified APK download.")

@@ -1,0 +1,54 @@
+name: Signed Android release compatibility
+on:
+  workflow_dispatch:
+    inputs:
+      desksync:
+        description: DeskSync Android prerelease APK URL
+        required: true
+      desksync_sha256:
+        description: DeskSync APK SHA-256
+        required: true
+      suite:
+        description: AfroSoftware Suite Android prerelease APK URL
+        required: true
+      suite_sha256:
+        description: Suite APK SHA-256
+        required: true
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Fetch signed test packages
+        env:
+          DESKSYNC: ${{ inputs.desksync }}
+          DESKSYNC_SHA: ${{ inputs.desksync_sha256 }}
+          SUITE: ${{ inputs.suite }}
+          SUITE_SHA: ${{ inputs.suite_sha256 }}
+        run: |
+          [[ "$DESKSYNC" =~ ^https://github.com/PeteZDj/desksync/releases/download/v[0-9.-]+android/DeskSync-Android-[0-9.]+\.apk$ ]]
+          [[ "$SUITE" =~ ^https://github.com/PeteZDj/afrosoftware-suite/releases/download/android-v[0-9.]+/AfroSoftware-[0-9.]+\.apk$ ]]
+          [[ "$DESKSYNC_SHA" =~ ^[a-f0-9]{64}$ && "$SUITE_SHA" =~ ^[a-f0-9]{64}$ ]]
+          curl --retry 4 -fsSL "$DESKSYNC" -o "$RUNNER_TEMP/desksync.apk"
+          curl --retry 4 -fsSL "$SUITE" -o "$RUNNER_TEMP/suite.apk"
+          curl --retry 4 -fsSL https://afrosoftware.com/downloads/android/com.afrosoftware.desksync/2/DeskSync-Android-0.2.0.apk -o "$RUNNER_TEMP/desksync-old.apk"
+          curl --retry 4 -fsSL https://afrosoftware.com/downloads/android/com.afrosoftware.suite/3/AfroSoftware-1.0.2.apk -o "$RUNNER_TEMP/suite-old.apk"
+          printf '%s  %s\n' "$DESKSYNC_SHA" "$RUNNER_TEMP/desksync.apk" "$SUITE_SHA" "$RUNNER_TEMP/suite.apk" \
+            e30d76ee59d7ed2af46441c137f642fbf0d92a546078c61226cca88c96e5db48 "$RUNNER_TEMP/desksync-old.apk" \
+            53b06f1bc4d4d8064ac926c243207b3aff6116859092095556518a7314aa03fc "$RUNNER_TEMP/suite-old.apk" | sha256sum -c -
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python3 tests/android-release-smoke.py

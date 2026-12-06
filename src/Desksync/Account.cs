@@ -12,14 +12,14 @@ public sealed class Account : IDisposable
  public AccountSession? Session {get;private set;}
  public Account(string home){file=Path.Combine(home,"account.dat");try{if(File.Exists(file))Session=JsonSerializer.Deserialize<AccountSession>(Encoding.UTF8.GetString(Decode(File.ReadAllBytes(file))));}catch(CryptographicException){}catch(JsonException){}}
  static byte[] Decode(byte[] bytes){
-#if DESKSYNC_LINUX
+#if DESKSYNC_LINUX || DESKSYNC_ANDROID
   return bytes;
 #else
   return ProtectedData.Unprotect(bytes,null,DataProtectionScope.CurrentUser);
 #endif
  }
  static byte[] Encode(byte[] bytes){
-#if DESKSYNC_LINUX
+#if DESKSYNC_LINUX || DESKSYNC_ANDROID
   return bytes;
 #else
   return ProtectedData.Protect(bytes,null,DataProtectionScope.CurrentUser);

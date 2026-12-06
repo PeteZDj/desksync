@@ -2,6 +2,7 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Graphics;
+using Android.Graphics.Drawables;
 using Path = System.IO.Path;
 using Android.OS;
 using Android.Widget;
@@ -13,7 +14,8 @@ namespace Desksync.AndroidApp;
 [Activity(Label = "DeskSync", MainLauncher = true, Exported = true, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 public sealed class MainActivity : Activity
 {
-    private readonly Afrosoftware.Updates.ApkUpdater updates = new("https://raw.githubusercontent.com/PeteZDj/desksync/main/releases/android.json","https://github.com/PeteZDj/desksync/releases/download/",2);
+    private readonly Afrosoftware.Updates.ApkUpdater updates = new("https://raw.githubusercontent.com/PeteZDj/desksync/main/releases/android.json","https://github.com/PeteZDj/desksync/releases/download/",3);
+    private readonly Color ink = Color.ParseColor("#13233C"), blue = Color.ParseColor("#224FC3"), paper = Color.ParseColor("#F1F5FC");
     private PhoneSync? engine;
     private TextView status = null!;
     private LinearLayout body = null!;
@@ -24,6 +26,11 @@ public sealed class MainActivity : Activity
     private object? owner;
     private Button background = null!;
     private TextView summary = null!;
+    private TextView accountStatus = null!;
+    private Button signInButton = null!;
+    private Desksync.Account account = null!;
+    private CancellationTokenSource? accountFlow;
+    private bool approvalOpen;
     private string Share => Path.Combine(FilesDir!.AbsolutePath,"DeskSync");
     private ISharedPreferences Preferences => GetSharedPreferences("sync",FileCreationMode.Private)!;
     private bool Configured => Preferences.GetBoolean("configured",false);
@@ -31,24 +38,38 @@ public sealed class MainActivity : Activity
     protected override void OnCreate(Bundle? state)
     {
         base.OnCreate(state);
+        account = new Desksync.Account(FilesDir!.AbsolutePath);
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35)) Window!.SetStatusBarColor(Color.ParseColor("#142A56"));
         var scroll = new ScrollView(this);
+        scroll.SetBackgroundColor(paper);
+        if (OperatingSystem.IsAndroidVersionAtLeast(35)) scroll.SetOnApplyWindowInsetsListener(new InsetsPadding());
         body = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        int pad = (int)(20 * Resources!.DisplayMetrics!.Density);
+        int pad = Dp(18);
         body.SetPadding(pad, pad, pad, pad);
         scroll.AddView(body); SetContentView(scroll);
-        Label("DeskSync", 30).SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
-        Label("Two-way file sync", 16);
-        summary=Label("Choose what to keep on this phone.",15);
-        status = Label("Starting sync engine…", 18);
-        code = new EditText(this) { Hint = "Paste desktop pairing code", InputType = global::Android.Text.InputTypes.ClassText };
-        body.AddView(code);
-        join = Action("Join shared folder", async () => { await engine!.JoinAsync(code.Text ?? ""); code.Text = ""; status.Text = "Copy this phone’s code and approve it on the desktop."; SetActions(); });
-        copy = Action("Copy phone pairing code", () => { var clipboard = (ClipboardManager)GetSystemService(ClipboardService)!; clipboard.PrimaryClip = ClipData.NewPlainText("DeskSync pairing", engine!.Code); return Task.CompletedTask; });
+        var hero = new TextView(this) { Text = "DeskSync\nYour files across devices", TextSize = 24, Gravity = global::Android.Views.GravityFlags.CenterVertical };
+        hero.SetTextColor(Color.White);
+        hero.SetPadding(Dp(18), Dp(18), Dp(18), Dp(18));
+        hero.Background = Surface("#142A56", 18);
+        body.AddView(hero);
+        Section("Account");
+        accountStatus = Label("", 15);
+        signInButton = Action("Continue with Google", AccountAction);
+        Section("Files and sync");
+        summary=Label("Android folder only is the default. Choose what to keep on this phone.",15);
+        status = Label("Ready to set up", 16);
+        status.AccessibilityLiveRegion = global::Android.Views.AccessibilityLiveRegion.Polite;
+        Action("View synced files", () => { if (ready) Browse(Share); else status.Text = "Connect this phone or choose your sync folders first."; return Task.CompletedTask; });
         Action("Choose what syncs", () => { ChooseScope(); return Task.CompletedTask; });
         Action("Link a phone folder", () => Pick(true));
         Action("Link a phone file", () => Pick(false));
         Action("Manage phone links", () => { ManageLinks(); return Task.CompletedTask; });
-        Action("View synced files", () => { if (ready) Browse(Share); return Task.CompletedTask; });
+        Section("Manual pairing");
+        code = new EditText(this) { Hint = "Paste desktop pairing code", InputType = global::Android.Text.InputTypes.ClassText };
+        body.AddView(code);
+        join = Action("Join shared folder", async () => { await engine!.JoinAsync(code.Text ?? ""); code.Text = ""; status.Text = "Copy this phone’s code and approve it on the desktop."; SetActions(); });
+        copy = Action("Copy phone pairing code", () => { var clipboard = (ClipboardManager)GetSystemService(ClipboardService)!; clipboard.PrimaryClip = ClipData.NewPlainText("DeskSync pairing", engine!.Code); return Task.CompletedTask; });
+        Section("Settings");
         background=Action("Enable background sync", () => {
             if(!Configured) {ChooseScope();return Task.CompletedTask;}
             Background(!PhoneRuntime.Enabled(this)); return Task.CompletedTask;
@@ -57,12 +78,88 @@ public sealed class MainActivity : Activity
             var recovery=Path.Combine(FilesDir!.AbsolutePath,"Recovery");Directory.CreateDirectory(recovery);Browse(recovery);return Task.CompletedTask;
         });
         Action("Check for updates", () => updates.CheckAsync(this,true));
-        Label("DeskSync for Android 0.2.0 · Selective sync",13);
+        Action("Open AfroSoftware Android app store", () => { OpenBrowser("https://afrosoftware.com/software"); return Task.CompletedTask; });
+        Label("DeskSync for Android 0.3.0",13);
         SetActions();
         if(Configured) {
             if(PhoneRuntime.Enabled(this)) PhoneRuntime.SetBackground(this,true);
             _=Start();
-        } else ChooseScope();
+        }
+    }
+    private sealed class InsetsPadding : Java.Lang.Object, global::Android.Views.View.IOnApplyWindowInsetsListener
+    {
+        public global::Android.Views.WindowInsets? OnApplyWindowInsets(global::Android.Views.View? view, global::Android.Views.WindowInsets? insets)
+        {
+            if (view != null && insets != null && OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                var edges = insets.GetInsets(global::Android.Views.WindowInsets.Type.SystemBars() |
+                    global::Android.Views.WindowInsets.Type.DisplayCutout());
+                view.SetPadding(edges.Left, edges.Top, edges.Right, edges.Bottom);
+            }
+            return insets;
+        }
+    }
+    private int Dp(int value) => (int)(value * Resources!.DisplayMetrics!.Density + 0.5f);
+    private GradientDrawable Surface(string color, int radius)
+    {
+        var surface = new GradientDrawable();
+        surface.SetColor(Color.ParseColor(color));
+        surface.SetCornerRadius(Dp(radius));
+        return surface;
+    }
+    private void Section(string text) => Label(text, 20).SetTypeface(Typeface.DefaultBold, TypefaceStyle.Bold);
+    private void OpenBrowser(string url) => StartActivity(new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(url)));
+    private Task AccountAction()
+    {
+        if (accountFlow != null) { accountFlow.Cancel(); return Task.CompletedTask; }
+        if (account.Session?.Expires <= DateTimeOffset.UtcNow || account.Session == null)
+            return SignIn();
+        new AlertDialog.Builder(this).SetTitle("Disconnect AfroSoftware account?")!
+            .SetMessage("This removes server access for this phone. Your local files stay on the phone.")!
+            .SetNegativeButton("Cancel", (_, _) => { })!
+            .SetPositiveButton("Disconnect", async (_, _) =>
+            {
+                try { await account.Disconnect(); SetActions(); }
+                catch { accountStatus.Text = "Could not disconnect. Check your connection and try again."; }
+            })!.Show();
+        return Task.CompletedTask;
+    }
+    private async Task SignIn()
+    {
+        using var flow = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        accountFlow = flow;
+        var lease = new object();
+        try
+        {
+            if (!Configured) await ApplyScope(false, []);
+            if (!Configured) throw new IOException("Choose what to sync and try again.");
+            accountStatus.Text = "Preparing secure sign-in…";
+            var sync = await PhoneRuntime.Acquire(this, lease);
+            var name = string.IsNullOrWhiteSpace(Build.Model) ? "DeskSync Android" : "DeskSync Android · " + Build.Model;
+            var grant = await account.Begin(sync.Device, name[..Math.Min(80, name.Length)], flow.Token);
+            string userCode = grant["user_code"]!.GetValue<string>();
+            string deviceCode = grant["device_code"]!.GetValue<string>();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(userCode, "^[A-Z2-9]{4}-[A-Z2-9]{4}$"))
+                throw new IOException("The sign-in service returned an invalid approval code.");
+            accountStatus.Text = "Approve this phone in your browser. Code " + userCode;
+            approvalOpen = true;
+            SetActions();
+            OpenBrowser("https://afrosoftware.com/desksync/authorize?user_code=" + Uri.EscapeDataString(userCode));
+            int interval = Math.Clamp(grant["interval"]?.GetValue<int>() ?? 5, 5, 30);
+            do { await Task.Delay(TimeSpan.FromSeconds(interval), flow.Token); }
+            while (!await account.Poll(deviceCode, flow.Token));
+            await sync.JoinAsync(account.Session!.Server["connectionCode"]!.GetValue<string>());
+            accountStatus.Text = "Signed in and connected.";
+        }
+        catch (System.OperationCanceledException) { if (!IsDestroyed) accountStatus.Text = "Sign-in ended. Continue with Google to try again."; }
+        catch (Exception error) { if (!IsDestroyed) accountStatus.Text = "Could not connect. " + (error is IOException ? error.Message : "Check your browser and connection."); }
+        finally
+        {
+            accountFlow = null;
+            approvalOpen = false;
+            await PhoneRuntime.Release(lease);
+            if (!IsDestroyed) SetActions();
+        }
     }
     private Task Pick(bool tree)
     {
@@ -126,7 +223,7 @@ public sealed class MainActivity : Activity
             Directory.CreateDirectory(Path.Combine(Share,"Android"));
             Preferences.Edit()!.PutBoolean("configured",true)!.Commit();
             if(first)Background(true);
-            SetActions(); await Start();
+            SetActions(); _ = Start();
         }
         catch(Exception e){status.Text=e.Message;}
     }
@@ -145,17 +242,28 @@ public sealed class MainActivity : Activity
     private TextView Label(string text, float size)
     {
         var view = new TextView(this) { Text = text, TextSize = size };
+        view.SetTextColor(ink);
         view.SetPadding(0,8,0,12); body.AddView(view); return view;
     }
     private Button Action(string text, Func<Task> action)
     {
-        var btn = new Button(this) { Text = text }; body.AddView(btn);
-        btn.Click += async (_, _) => { btn.Enabled=false; try { await action(); } catch(Exception e) { status.Text=e.Message; } finally { btn.Enabled=true; SetActions(); } };
+        var btn = new Button(this) { Text = text };
+        btn.SetAllCaps(false);
+        btn.SetTextColor(blue);
+        body.AddView(btn);
+        btn.Click += async (_, _) => { btn.Enabled=false; try { await action(); } catch(Exception e) { status.Text=e.Message; } finally { if (!IsDestroyed) { btn.Enabled=true; SetActions(); } } };
         return btn;
     }
     private void SetActions()
     {
         join.Enabled=ready;copy.Enabled=ready && engine?.FolderId!=null;
+        var signedIn = account.Session != null && account.Session.Expires > DateTimeOffset.UtcNow;
+        signInButton.Enabled = accountFlow == null || approvalOpen;
+        signInButton.Text = approvalOpen ? "Cancel sign-in" : signedIn ? "Disconnect account" : "Continue with Google";
+        if (signedIn && accountFlow == null && !accountStatus.Text!.StartsWith("Could not", StringComparison.Ordinal))
+            accountStatus.Text = (account.Session!.Profile["email"]?.ToString() ?? "AfroSoftware account") + " · Signed in";
+        else if (string.IsNullOrEmpty(accountStatus.Text))
+            accountStatus.Text = "Connect this phone to your approved DeskSync server.";
         background.Text=PhoneRuntime.Enabled(this)?"Pause background sync":"Enable background sync";
         if(Configured) {
             var scope=PhoneSync.Choice(Share);
@@ -178,13 +286,19 @@ public sealed class MainActivity : Activity
             }
         }catch(Exception e){if(!active.IsCancellationRequested)status.Text="Sync needs attention · "+e.Message;}finally{if(session==active)session=null;active.Dispose();}
     }
-    protected override void OnResume() { base.OnResume(); _ = updates.CheckAsync(this); }
+    protected override void OnResume() { base.OnResume(); SetActions(); _ = updates.CheckAsync(this); }
     protected override void OnStart() { base.OnStart(); if(Configured)_=Start(); }
     protected override void OnStop()
     {
         session?.Cancel(); session=null;
         if(owner is object key) _=PhoneRuntime.Release(key);
         owner=null;ready=false;engine=null;base.OnStop();
+    }
+    protected override void OnDestroy()
+    {
+        accountFlow?.Cancel();
+        account.Dispose();
+        base.OnDestroy();
     }
     private string? export;
     private void Browse(string directory)

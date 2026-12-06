@@ -2,7 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0-android</TargetFramework><OutputType>Exe</OutputType>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationId>com.afrosoftware.desksync</ApplicationId><ApplicationVersion>2</ApplicationVersion><ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
+    <ApplicationId>com.afrosoftware.desksync</ApplicationId><ApplicationVersion>3</ApplicationVersion><ApplicationDisplayVersion>0.3.0</ApplicationDisplayVersion>
+    <DefineConstants>$(DefineConstants);DESKSYNC_ANDROID</DefineConstants>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion><RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk</AndroidPackageFormats><AndroidUseAssemblyStore>true</AndroidUseAssemblyStore>
     <AndroidStoreUncompressedFileExtensions>.so</AndroidStoreUncompressedFileExtensions>
@@ -16,4 +17,8 @@
     <AndroidNativeLibrary Include="../../artifacts/android-engine/x86_64/libsyncthing.so" Abi="x86_64" />
     <AndroidAsset Include="../../vendor/SYNCTHING-LICENSE.txt" Link="Assets/SYNCTHING-LICENSE.txt"/>
   </ItemGroup>
-<ItemGroup><Compile Include="../../src/Shared/SyncSelection.cs" Link="SyncSelection.cs" /></ItemGroup></Project>
+  <ItemGroup>
+    <Compile Include="../Shared/SyncSelection.cs" Link="SyncSelection.cs" />
+    <Compile Include="../Desksync/Account.cs" Link="Account.cs" />
+  </ItemGroup>
+</Project>

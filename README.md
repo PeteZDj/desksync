@@ -6,7 +6,7 @@ Your files. Your server. A desktop and server app by Afrosoftware, with encrypte
 
 [Linux x64 desktop installer](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-linux-amd64.deb) · [Linux ARM64](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-linux-arm64.deb) · [Mac Apple silicon](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-mac-arm64.dmg) · [Mac Intel](https://github.com/PeteZDj/desksync/releases/download/v0.4.3-desktop/Desksync-0.4.3-mac-x64.dmg)
 
-[Download DeskSync for Android 0.2.0](https://github.com/PeteZDj/desksync/releases/download/v0.2.0-android/DeskSync-Android-0.2.0.apk). On Android 8 or later, paste a desktop pairing code, then approve the phone on your desktop. Choose what to sync on first launch, then link phone files or folders using the Android storage picker. New APKs download automatically and Android asks you to confirm installation.
+[Download DeskSync for Android 0.3.0](https://github.com/PeteZDj/desksync/releases/download/v0.3.0-android/DeskSync-Android-0.3.0.apk). On Android 8 or later, tap **Continue with Google** to approve the phone in your browser and connect to your AfroSoftware DeskSync server. Use **Manual pairing** for another server or desktop. The Android folder is the default, and **Choose what syncs** lets you change it. New APKs download automatically and Android asks you to confirm installation.
 
 ## Selective sync
 

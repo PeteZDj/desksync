@@ -31,8 +31,12 @@ def find(predicate, seconds=60, scroll=False):
                 return node
         except (ElementTree.ParseError, subprocess.SubprocessError):
             pass
-        if scroll:
-            adb("shell", "input", "swipe", "490", "1650", "490", "740", "300")
+        if scroll and root is not None:
+            area = next((n for n in root.iter("node") if n.get("class") == "android.widget.ScrollView"), None)
+            if area is not None:
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", area.get("bounds")))
+                x = str((x1 + x2) // 2)
+                adb("shell", "input", "swipe", x, str(y1 + (y2 - y1) * 4 // 5), x, str(y1 + (y2 - y1) // 4), "300")
         time.sleep(.5)
     raise AssertionError(f"Missing control. Last screen: {[n.get('text') for n in root.iter('node')] if root is not None else 'unavailable'}")
 
@@ -67,7 +71,7 @@ find(lambda n: text(n, "Continue with Google"))
 click(find(lambda n: text(n, "Choose what syncs"), scroll=True))
 find(lambda n: text(n, "Android folder only"))
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
-upgrade(suite, "suite", 5)
+upgrade(suite, "suite", 6)
 launch(suite)
 find(lambda n: text(n, "Apps for Android"))
 click(find(lambda n: text(n, "Account")))
@@ -77,6 +81,8 @@ search = find(lambda n: n.get("class") == "android.widget.EditText")
 click(search)
 adb("shell", "input", "text", "ISPvu")
 adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 find(lambda n: n.get("content-desc") == "Install ISPvu", scroll=True)
 click(find(lambda n: text(n, "Download APK"), scroll=True))
 find(lambda n: text(n, "APK saved in Downloads"), seconds=90, scroll=True)
